@@ -36,3 +36,38 @@
     transform: rotate(360deg);
   }
 }
+/* App.css hoặc index.css */
+
+body.dark-mode {
+  background-color: #1f1f1f;
+  color: #fff;
+}
+
+body.dark-mode .ant-layout {
+  background-color: #1f1f1f !important;
+}
+
+body.dark-mode .ant-layout-header {
+  background-color: #141414 !important;
+  color: white;
+}
+
+body.dark-mode .ant-layout-content {
+  background-color: #141414 !important;
+  color: white;
+}
+
+body.dark-mode .ant-card {
+  background-color: #1e1e1e !important;
+  color: white;
+}
+
+body.dark-mode .ant-menu-dark {
+  background: #000 !important;
+}
+.slick-prev::before,
+.slick-next::before {
+  color: #fa8c16 !important;
+  /* 🔴 Màu đỏ */
+  font-size: 30px;
+}

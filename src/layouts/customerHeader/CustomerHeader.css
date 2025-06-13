@@ -1,0 +1,46 @@
+.customer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background-color: #1890ff;
+    padding: 10px 32px;
+    height: 64px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.header-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.header-logo {
+    height: 40px;
+    cursor: pointer;
+}
+
+.header-search {
+    width: 400px;
+    border-radius: 4px;
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+}
+
+.header-user {
+    color: white;
+    font-weight: 500;
+}
+
+.header-cart {
+    font-size: 24px;
+    color: white;
+    cursor: pointer;
+}
+
+.header-cart-container {
+    cursor: pointer;
+}
