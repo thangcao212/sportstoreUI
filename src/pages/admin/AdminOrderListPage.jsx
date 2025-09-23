@@ -15,14 +15,17 @@ import {
   InputNumber,
   Row,
   Col,
+  Typography,
 } from "antd";
 import { EyeOutlined, EditOutlined, SearchOutlined } from "@ant-design/icons";
 import adminOrderService from "../../api/admin/adminOrderService";
-import locationService from "../../api/locationService";
+
 import dayjs from "dayjs";
+import provinceService from "../../api/provinceService";
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
+const { Title } = Typography;
 
 const AdminOrderListPage = () => {
   const [orders, setOrders] = useState([]);
@@ -43,16 +46,19 @@ const AdminOrderListPage = () => {
   const [provinces, setProvinces] = useState([]);
   const [districts, setDistricts] = useState([]);
   const [wards, setWards] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   // Tải danh sách tỉnh
   useEffect(() => {
     const fetchProvinces = async () => {
       try {
-        const res = await locationService.getAllProvinces();
-        console.log("Danh sách tỉnh:", JSON.stringify(res.data, null, 2));
-        setProvinces(res.data || []);
+        setLoading(true);
+        const res = await provinceService.getAllProvinces();
+        setProvinces(res || []);
       } catch (err) {
         message.error("Không thể tải danh sách tỉnh/thành: " + err.message);
+      } finally {
+        setLoading(false);
       }
     };
     fetchProvinces();
@@ -65,9 +71,8 @@ const AdminOrderListPage = () => {
     setWards([]);
     if (provinceCode) {
       try {
-        const res = await locationService.getDistrictsByProvince(provinceCode);
-        console.log("Danh sách quận/huyện:", JSON.stringify(res.data, null, 2));
-        setDistricts(res.data || []);
+        const res = await provinceService.getDistrictsByProvince(provinceCode);
+        setDistricts(res || []);
       } catch (err) {
         message.error("Không thể tải danh sách quận/huyện: " + err.message);
       }
@@ -80,10 +85,9 @@ const AdminOrderListPage = () => {
     setWards([]);
     if (districtCode) {
       try {
-        const res = await locationService.getWardsByDistrict(districtCode);
-        console.log("Danh sách phường/xã:", JSON.stringify(res.data, null, 2));
-        setWards(res.data || []);
-        if (!res.data?.length) {
+        const res = await provinceService.getWardsByDistrict(districtCode);
+        setWards(res|| []);
+        if (!res?.length) {
           message.warning("Không tìm thấy phường/xã nào cho quận/huyện này");
         }
       } catch (err) {
@@ -95,18 +99,15 @@ const AdminOrderListPage = () => {
   // Xử lý khi chọn xã
   const handleWardChange = (wardCode) => {
     const selectedWard = wards.find((w) => w.code === wardCode);
-    console.log("Phường/xã đã chọn:", selectedWard, "wardCode:", wardCode);
-
     if (wardCode && !selectedWard) {
       message.error("Phường/xã không hợp lệ, vui lòng chọn lại");
       formSearch.setFieldsValue({ wardCode: undefined });
     }
-    // Bỏ xác thực wardCode qua API vì đã có danh sách wards từ getWardsByDistrict
   };
 
   // Tìm kiếm đơn hàng
   const fetchOrders = async () => {
-    try {
+     try {
       const params = {
         page: pagination.current - 1,
         size: pagination.pageSize,
@@ -159,11 +160,9 @@ const AdminOrderListPage = () => {
 
   const handleSearch = (values) => {
     const { dateRange, minTotalAmount, maxTotalAmount, provinceCode, districtCode, wardCode, ...rest } = values;
-
-    // Kiểm tra tính hợp lệ của các mã
     const selectedProvince = provinces.find((p) => p.code === provinceCode);
     const selectedDistrict = districts.find((d) => d.code === districtCode);
-    const selectedWard = wards.find((ward) => ward.code === wardCode);
+    const selectedWard = wards.find((w) => w.code === wardCode);
 
     if (provinceCode && !selectedProvince) {
       message.error("Tỉnh không hợp lệ, vui lòng chọn lại");
@@ -180,34 +179,29 @@ const AdminOrderListPage = () => {
     }
 
     const newParams = {
-      ...rest,
-      createdAtFrom: dateRange?.[0] ? dayjs(dateRange[0]).toISOString() : undefined,
-      createdAtTo: dateRange?.[1] ? dayjs(dateRange[1]).toISOString() : undefined,
-      minTotalAmount: minTotalAmount || undefined,
-      maxTotalAmount: maxTotalAmount || undefined,
-      provinceCode: provinceCode ? Number(provinceCode) : undefined, // Chuyển thành số
-      districtCode: districtCode ? Number(districtCode) : undefined, // Chuyển thành số
-      wardCode: wardCode || undefined, // Giữ String
-    };
+  ...rest,
+  startDate: dateRange?.[0]
+    ? dayjs(dateRange[0]).format("YYYY-MM-DDTHH:mm:ss")
+    : undefined,
+  endDate: dateRange?.[1]
+    ? dayjs(dateRange[1]).format("YYYY-MM-DDTHH:mm:ss")
+    : undefined,
+  minTotalAmount: minTotalAmount || undefined,
+  maxTotalAmount: maxTotalAmount || undefined,
+  provinceCode: provinceCode ? Number(provinceCode) : undefined,
+  districtCode: districtCode ? Number(districtCode) : undefined,
+  wardCode: wardCode || undefined,
+};
 
-    // Loại bỏ các tham số undefined hoặc rỗng
+
     Object.keys(newParams).forEach((key) => {
       if (newParams[key] === undefined || newParams[key] === "") {
         delete newParams[key];
       }
     });
 
-    console.log("Tham số tìm kiếm mới:", newParams);
     setSearchParams(newParams);
     setPagination((prev) => ({ ...prev, current: 1 }));
-  };
-
-  const handleDateFilter = (dates) => {
-    formSearch.setFieldsValue({ dateRange: dates });
-    handleSearch({
-      ...formSearch.getFieldsValue(),
-      dateRange: dates,
-    });
   };
 
   const showDetailModal = async (order) => {
@@ -254,14 +248,12 @@ const AdminOrderListPage = () => {
     }
   };
 
-  const getShippingAddress = (order) => {
-    return `${order.shippingStreet || ""}, ${order.shippingWard || ""}, ${order.shippingDistrict || ""}, ${order.shippingCity || ""}`;
-  };
-
   const formatDate = (date) => {
     if (!date) return "—";
     return dayjs(date).format("DD/MM/YYYY HH:mm");
   };
+
+  
 
   const handleClearCache = () => {
     localStorage.clear();
@@ -269,52 +261,61 @@ const AdminOrderListPage = () => {
     window.location.reload();
   };
 
+   const getStatusColor = (status) => {
+    switch (status) {
+      case "PENDING":
+        return "blue";
+      case "PROCESSING":
+        return "orange";
+      case "SHIPPED":
+        return "green";
+      case "DELIVERED":
+        return "cyan";
+      case "CANCELED":
+        return "red";
+      case "COMPLETED":
+        return "purple"
+      default:
+        return "default";
+    }
+  };
+
   const columns = [
     {
-      title: "ID",
+      title: "Mã đơn hàng",
       dataIndex: "orderId",
       sorter: true,
       render: (text) => <span style={{ fontWeight: 500 }}>{text}</span>,
     },
     {
-      title: "Người dùng",
-      dataIndex: "user",
-      render: (user) => (user ? user.name : "—"),
+      title: "Khách hàng",
+      dataIndex: "recipientName",
+      render: (text) => text || "—",
     },
     {
       title: "Email",
-      dataIndex: "user",
-      render: (user) => (user ? user.email : "—"),
+      dataIndex: ["user", "email"],
+      render: (text) => text || "—",
     },
     {
       title: "Tổng tiền",
       dataIndex: "totalAmount",
       sorter: true,
-      render: (amount) => `${amount?.toLocaleString() || 0} đ`,
+      render: (amount) => `${amount?.toLocaleString('vi-VN') || 0} đ`,
     },
     {
       title: "Trạng thái",
       dataIndex: "status",
       render: (status) => <Tag color={getStatusColor(status)}>{status}</Tag>,
     },
-    // {
-    //   title: "Số tracking",
-    //   dataIndex: "trackingNumber",
-    //   render: (text) => text || "—",
-    // },
     {
-      title: "Tỉnh/Thành phố",
-      dataIndex: "shippingCity",
+      title: "Số tracking",
+      dataIndex: "trackingNumber",
       render: (text) => text || "—",
     },
     {
-      title: "Quận/Huyện",
-      dataIndex: "shippingDistrict",
-      render: (text) => text || "—",
-    },
-    {
-      title: "Phường/Xã",
-      dataIndex: "shippingWard",
+      title: "Địa chỉ",
+      dataIndex: "fullAddress",
       render: (text) => text || "—",
     },
     {
@@ -331,6 +332,7 @@ const AdminOrderListPage = () => {
             icon={<EyeOutlined />}
             onClick={() => showDetailModal(record)}
             size="small"
+            style={{ background: '#1890ff', color: '#fff', border: 'none' }}
           >
             Xem
           </Button>
@@ -338,51 +340,34 @@ const AdminOrderListPage = () => {
             icon={<EditOutlined />}
             onClick={() => showStatusModal(record)}
             size="small"
-            type="primary"
+            style={{ background: '#52c41a', color: '#fff', border: 'none' }}
           >
             Trạng thái
           </Button>
-          {/* <Button
+          <Button
             icon={<EditOutlined />}
             onClick={() => showTrackingModal(record)}
             size="small"
-            type="primary"
+            style={{ background: '#fa8c16', color: '#fff', border: 'none' }}
           >
             Tracking
-          </Button> */}
+          </Button>
         </Space>
       ),
     },
   ];
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "PENDING":
-        return "blue";
-      case "PROCESSING":
-        return "orange";
-      case "SHIPPED":
-        return "green";
-      case "DELIVERED":
-        return "cyan";
-      case "CANCELED":
-        return "red";
-      default:
-        return "default";
-    }
-  };
-
   return (
     <Card
-      title="📦 Quản lý đơn hàng"
-      style={{ margin: 24, borderRadius: 8 }}
-      extra={<Button onClick={handleClearCache}>Xóa cache</Button>}
+      title={<Title level={4} style={{ margin: 0 }}>📦 Quản lý đơn hàng</Title>}
+      style={{ margin: '24px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+      extra={<Button onClick={handleClearCache} style={{ borderRadius: '4px' }}>Xóa cache</Button>}
     >
       <Form form={formSearch} onFinish={handleSearch} layout="vertical">
-        <Row gutter={[16, 16]}>
+        <Row gutter={[16, 16]} style={{ background: '#f5f5f5', padding: '16px', borderRadius: '8px' }}>
           <Col xs={24} sm={12} md={6}>
-            <Form.Item name="orderId" label="ID Đơn hàng">
-              <Input placeholder="Nhập ID đơn hàng" allowClear />
+            <Form.Item name="orderId" label="Mã đơn hàng">
+              <Input placeholder="Nhập mã đơn hàng" allowClear />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12} md={6}>
@@ -391,43 +376,30 @@ const AdminOrderListPage = () => {
             </Form.Item>
           </Col>
           <Col xs={24} sm={12} md={6}>
-            <Form.Item name="status" label="Trạng thái">
-              <Select placeholder="Chọn trạng thái" allowClear>
-                {["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELED"].map(
-                  (status) => (
-                    <Option key={status} value={status}>
-                      {status}
-                    </Option>
-                  )
-                )}
-              </Select>
-            </Form.Item>
+           <Form.Item name="status" label="Trạng thái">
+  <Select
+    mode="multiple"
+    placeholder="Chọn trạng thái"
+    allowClear
+  >
+    {["PENDING", "WAITING_FOR_PAYMENT", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELED","COMPLETED"].map(
+      (status) => (
+        <Option key={status} value={status}>
+          {status}
+        </Option>
+      )
+    )}
+  </Select>
+</Form.Item>
+
+
           </Col>
-          {/* <Col xs={24} sm={12} md={6}>
-            <Form.Item name="paymentMethod" label="Phương thức thanh toán">
-              <Select placeholder="Chọn phương thức" allowClear>
-                {["CASH_ON_DELIVERY", "CREDIT_CARD", "BANK_TRANSFER"].map(
-                  (method) => (
-                    <Option key={method} value={method}>
-                      {method.replace("_", " ")}
-                    </Option>
-                  )
-                )}
-              </Select>
-            </Form.Item>
-          </Col> */}
-          {/* <Col xs={24} sm={12} md={6}>
-            <Form.Item name="paymentStatus" label="Trạng thái thanh toán">
-              <Input placeholder="Nhập trạng thái thanh toán" allowClear />
-            </Form.Item>
-          </Col> */}
           <Col xs={24} sm={12} md={6}>
             <Form.Item name="dateRange" label="Ngày tạo">
               <RangePicker
                 format="DD/MM/YYYY"
                 style={{ width: "100%" }}
                 placeholder={["Từ ngày", "Đến ngày"]}
-                onChange={handleDateFilter}
               />
             </Form.Item>
           </Col>
@@ -437,9 +409,7 @@ const AdminOrderListPage = () => {
                 min={0}
                 style={{ width: "100%" }}
                 placeholder="Nhập số tiền"
-                formatter={(value) =>
-                  `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-                }
+                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
                 parser={(value) => value.replace(/\$\s?|(,*)/g, "")}
               />
             </Form.Item>
@@ -450,9 +420,7 @@ const AdminOrderListPage = () => {
                 min={0}
                 style={{ width: "100%" }}
                 placeholder="Nhập số tiền"
-                formatter={(value) =>
-                  `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")
-                }
+                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
                 parser={(value) => value.replace(/\$\s?|(,*)/g, "")}
               />
             </Form.Item>
@@ -510,32 +478,30 @@ const AdminOrderListPage = () => {
               </Select>
             </Form.Item>
           </Col>
-          {/* <Col xs={24} sm={12} md={6}>
-            <Form.Item name="trackingNumber" label="Số tracking">
-              <Input placeholder="Nhập số tracking" allowClear />
-            </Form.Item>
-          </Col> */}
           <Col xs={24}>
             <Form.Item>
-              <Button
-                type="primary"
-                htmlType="submit"
-                icon={<SearchOutlined />}
-              >
-                Tìm kiếm
-              </Button>
-              <Button
-                style={{ marginLeft: 8 }}
-                onClick={() => {
-                  formSearch.resetFields();
-                  setSearchParams({});
-                  setDistricts([]);
-                  setWards([]);
-                  setPagination((prev) => ({ ...prev, current: 1 }));
-                }}
-              >
-                Xóa bộ lọc
-              </Button>
+              <Space>
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  icon={<SearchOutlined />}
+                  style={{ background: '#1890ff', border: 'none', borderRadius: '4px' }}
+                >
+                  Tìm kiếm
+                </Button>
+                <Button
+                  style={{ borderRadius: '4px' }}
+                  onClick={() => {
+                    formSearch.resetFields();
+                    setSearchParams({});
+                    setDistricts([]);
+                    setWards([]);
+                    setPagination((prev) => ({ ...prev, current: 1 }));
+                  }}
+                >
+                  Xóa bộ lọc
+                </Button>
+              </Space>
             </Form.Item>
           </Col>
         </Row>
@@ -546,6 +512,7 @@ const AdminOrderListPage = () => {
         columns={columns}
         rowKey="orderId"
         size="middle"
+        loading={loading}
         locale={{ emptyText: "Không có dữ liệu" }}
         pagination={{
           current: pagination.current,
@@ -568,92 +535,57 @@ const AdminOrderListPage = () => {
         onCancel={() => setIsDetailModalVisible(false)}
         footer={null}
         width={800}
+        style={{ top: 20 }}
       >
         {selectedOrder && (
-          <div>
+          <div style={{ padding: '16px' }}>
             <Row gutter={[16, 16]}>
               <Col xs={24} md={12}>
-                <p>
-                  <strong>Người dùng:</strong>{" "}
-                  {selectedOrder.user?.name || "—"}
-                </p>
-                <p>
-                  <strong>Email:</strong> {selectedOrder.user?.email || "—"}
-                </p>
-                <p>
-                  <strong>Tổng tiền:</strong>{" "}
-                  {selectedOrder.totalAmount?.toLocaleString() || 0} đ
-                </p>
-                <p>
-                  <strong>Trạng thái:</strong>{" "}
-                  <Tag color={getStatusColor(selectedOrder.status)}>
-                    {selectedOrder.status}
-                  </Tag>
-                </p>
-                {/* <p>
-                  <strong>Số tracking:</strong>{" "}
-                  {selectedOrder.trackingNumber || "Chưa có"}
-                </p> */}
+                <p><strong>Khách hàng:</strong> {selectedOrder.recipientName || "—"}</p>
+                <p><strong>Email:</strong> {selectedOrder.user?.email || "—"}</p>
+                <p><strong>Tổng tiền:</strong> {selectedOrder.totalAmount?.toLocaleString('vi-VN') || 0} đ</p>
+                <p><strong>Trạng thái:</strong> <Tag color={getStatusColor(selectedOrder.status)}>{selectedOrder.status}</Tag></p>
+                <p><strong>Số tracking:</strong> {selectedOrder.trackingNumber || "Chưa có"}</p>
               </Col>
               <Col xs={24} md={12}>
-                <p>
-                  <strong>Ngày tạo:</strong>{" "}
-                  {formatDate(selectedOrder.orderDate)}
-                </p>
-                <p>
-                  <strong>Địa chỉ giao hàng:</strong>{" "}
-                  {getShippingAddress(selectedOrder)}
-                </p>
-                <p>
-                  <strong>Ghi chú:</strong>{" "}
-                  {selectedOrder.notes || "Không có"}
-                </p>
-                <p>
-                  <strong>Phương thức thanh toán:</strong>{" "}
-                  {selectedOrder.paymentMethod?.replace("_", " ") || "—"}
-                </p>
-                {/* <p>
-                  <strong>Trạng thái thanh toán:</strong>{" "}
-                  {selectedOrder.paymentStatus || "—"}
-                </p> */}
+                <p><strong>Ngày tạo:</strong> {formatDate(selectedOrder.orderDate)}</p>
+                <p><strong>Địa chỉ giao hàng:</strong> {selectedOrder.fullAddress || "—"}</p>
+                <p><strong>Phương thức thanh toán:</strong> {selectedOrder.paymentMethod?.replace("_", " ") || "—"}</p>
+                <p><strong>Trạng thái thanh toán:</strong> {selectedOrder.paymentStatus || "—"}</p>
+                <p><strong>Ghi chú:</strong> {selectedOrder.notes || "Không có"}</p>
               </Col>
             </Row>
-            <h4 style={{ marginTop: 16 }}>Danh sách sản phẩm:</h4>
+            <h4 style={{ marginTop: 16, fontWeight: 500 }}>Danh sách sản phẩm:</h4>
             {selectedOrder.items?.length > 0 ? (
-              selectedOrder.items.map((item) => (
-                <div
-                  key={item.orderItemId}
-                  style={{
-                    marginBottom: 10,
-                    display: "flex",
-                    alignItems: "center",
-                  }}
-                >
-                  <Image
-                    src={
-                      item.productImageUrl ||
-                      "https://via.placeholder.com/50"
-                    }
-                    alt={item.productName}
-                    width={50}
-                    style={{ marginRight: 10 }}
-                  />
-                  <div>
-                    <span>
-                      <strong>Tên:</strong> {item.productName}
-                    </span>
-                    <br />
-                    <span>
-                      <strong>Số lượng:</strong> {item.quantity}
-                    </span>
-                    <br />
-                    <span>
-                      <strong>Giá:</strong>{" "}
-                      {item.price?.toLocaleString() || 0} đ
-                    </span>
+              <div style={{ maxHeight: '300px', overflowY: 'auto' }}>
+                {selectedOrder.items.map((item) => (
+                  <div
+                    key={item.orderItemId}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      padding: '12px',
+                      borderBottom: '1px solid #f0f0f0',
+                      background: '#fafafa',
+                      borderRadius: '4px',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    <Image
+                      src={item.productImageUrl || "https://via.placeholder.com/50"}
+                      alt={item.productName}
+                      width={50}
+                      style={{ marginRight: 12, borderRadius: '4px' }}
+                    />
+                    <div>
+                      <p><strong>Tên:</strong> {item.productName}</p>
+                      <p><strong>Số lượng:</strong> {item.quantity}</p>
+                      <p><strong>Giá:</strong> {item.price?.toLocaleString('vi-VN') || 0} đ</p>
+                      <p><strong>Kích thước:</strong> {item.size || "—"}</p>
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             ) : (
               <p>Không có sản phẩm</p>
             )}
@@ -666,19 +598,16 @@ const AdminOrderListPage = () => {
         open={isStatusModalVisible}
         onCancel={() => setIsStatusModalVisible(false)}
         onOk={() => formStatus.submit()}
+        okButtonProps={{ style: { background: '#1890ff', border: 'none', borderRadius: '4px' } }}
       >
-        <Form
-          form={formStatus}
-          layout="vertical"
-          onFinish={handleUpdateStatus}
-        >
+        <Form form={formStatus} layout="vertical" onFinish={handleUpdateStatus}>
           <Form.Item
             name="status"
             label="Trạng thái"
             rules={[{ required: true, message: "Vui lòng chọn trạng thái!" }]}
           >
             <Select placeholder="Chọn trạng thái">
-              {["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELED"].map(
+              {["PENDING", "WAITING_FOR_PAYMENT", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELED","COMPLETED"].map(
                 (status) => (
                   <Option key={status} value={status}>
                     {status}
@@ -690,45 +619,51 @@ const AdminOrderListPage = () => {
         </Form>
       </Modal>
 
-      {/* <Modal
+      <Modal
         title={`Thêm số tracking cho đơn hàng #${selectedOrder?.orderId}`}
         open={isTrackingModalVisible}
         onCancel={() => setIsTrackingModalVisible(false)}
         onOk={() => formTracking.submit()}
+        okButtonProps={{ style: { background: '#1890ff', border: 'none', borderRadius: '4px' } }}
       >
-        <Form
-          form={formTracking}
-          layout="vertical"
-          onFinish={handleUpdateTracking}
-        >
-          {/* <Form.Item */}
-            {/* name="trackingNumber"
+        <Form form={formTracking} layout="vertical" onFinish={handleUpdateTracking}>
+          <Form.Item
+            name="trackingNumber"
             label="Số tracking"
             rules={[{ required: true, message: "Vui lòng nhập số tracking!" }]}
           >
             <Input placeholder="Nhập số tracking" />
-          </Form.Item> */}
-        {/* </Form>
-      </Modal> */} *
+          </Form.Item>
+        </Form>
+      </Modal>
 
       <style>{`
         .ant-table-thead > tr > th {
           background-color: #fafafa;
           font-weight: 600;
+          border-bottom: 2px solid #e8e8e8;
         }
         .ant-table-row:hover {
-          background-color: #f5f5f5;
+          background-color: #e6f7ff;
+          transition: background-color 0.3s;
         }
-        .ant-card-head-title {
-          font-size: 18px;
+        .ant-card {
+          background: #fff;
+          border-radius: 8px;
+        }
+        .ant-form-item-label > label {
           font-weight: 500;
+          color: #333;
         }
-        .ant-form-item {
-          margin-bottom: 12px;
+        .ant-btn-primary:hover {
+          background-color: #40a9ff !important;
+        }
+        .ant-select-selector, .ant-input, .ant-input-number {
+          border-radius: 4px !important;
         }
       `}</style>
     </Card>
   );
 };
 
-export default AdminOrderListPage;  
+export default AdminOrderListPage;

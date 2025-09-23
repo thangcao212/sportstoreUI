@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import orderService from '../api/orderService';
-import locationService from '../api/locationService';
 import cartService from '../api/cartService';
+import provinceService from '../api/provinceService';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -23,8 +23,8 @@ const CheckoutPage = () => {
       setLoading(true);
       try {
         // Lấy danh sách tỉnh/thành
-        const provinceRes = await locationService.getAllProvinces();
-        setProvinces(provinceRes.data || []);
+        const provinceRes = await provinceService.getAllProvinces();
+        setProvinces(provinceRes || []);
 
         // Lấy giỏ hàng
         const cartRes = await cartService.getCart();
@@ -45,8 +45,8 @@ const CheckoutPage = () => {
     setWards([]);
     if (provinceCode) {
       try {
-        const res = await locationService.getDistrictsByProvince(provinceCode);
-        setDistricts(res.data || []);
+        const res = await provinceService.getDistrictsByProvince(provinceCode);
+        setDistricts(res || []);
       } catch (err) {
         message.error(err.message || 'Không thể tải danh sách quận/huyện');
       }
@@ -59,8 +59,8 @@ const CheckoutPage = () => {
     setWards([]);
     if (districtCode) {
       try {
-        const res = await locationService.getWardsByDistrict(districtCode);
-        setWards(res.data || []);
+        const res = await provinceService.getWardsByDistrict(districtCode);
+        setWards(res || []);
       } catch (err) {
         message.error(err.message || 'Không thể tải danh sách xã/phường');
       }
@@ -76,15 +76,17 @@ const CheckoutPage = () => {
     setLoading(true);
     try {
       const payload = {
-        shippingRecipientName: values.recipientName,
-        shippingPhone: values.phone,
-        shippingStreet: values.street,
-        provinceCode: values.provinceCode,
-        districtCode: values.districtCode,
-        wardCode: values.wardCode,
-        notes: values.notes,
-        paymentMethod: values.paymentMethod,
-      };
+
+ recipientName: values.recipientName,
+  phone: values.phone,
+  street: values.street,
+   provinceCode: values.provinceCode,
+   districtCode: values.districtCode,
+   wardCode: values.wardCode,
+   notes: values.notes,
+   paymentMethod: values.paymentMethod,
+};
+
       const res = await orderService.createOrderFromCart(payload);
       message.success(res.message || 'Đặt hàng thành công!');
       navigate('/profile');

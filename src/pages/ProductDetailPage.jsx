@@ -61,7 +61,7 @@ const ProductDetailPage = () => {
     }
 
     const selectedStock = product.sizes?.find((s) => s.size === selectedSize)?.stockQuantity || 0;
-    if (quantity <= 0) {z
+    if (quantity <= 0) {
       return message.error('Số lượng sản phẩm phải lớn hơn 0.');
     }
     if ((quantity+1) >= selectedStock) {

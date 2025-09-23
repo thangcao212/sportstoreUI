@@ -2,49 +2,113 @@ import api from '../axiosConfig';
 import { message } from 'antd';
 
 const adminOrderService = {
-  // Lấy danh sách tất cả đơn hàng
+  // Lấy danh sách tất cả đơn hàng (ADMIN)
   getAllOrders: async (params = { page: 0, size: 20 }) => {
-    const res = await api.get('/api/orders/admin/all', { params });
-    return res.data; // Trả về PageResponse<OrderResponse>
+    try {
+      const res = await api.get('/api/orders/admin/all', { params });
+      return res.data; // Trả về ApiResponse<PageResponse<OrderResponse>>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy danh sách đơn hàng');
+      throw err;
+    }
   },
 
   // Lấy chi tiết đơn hàng cho admin
   getOrderDetails: async (orderId) => {
-    const res = await api.get(`/api/orders/admin/${orderId}`);
-    return res.data; // Trả về OrderResponse
+    try {
+      const res = await api.get(`/api/orders/admin/${orderId}`);
+      return res.data; // Trả về ApiResponse<OrderResponse>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy chi tiết đơn hàng');
+      throw err;
+    }
   },
 
   // Cập nhật trạng thái đơn hàng
   updateOrderStatus: async (orderId, status) => {
-    const res = await api.put(`/api/orders/admin/${orderId}/status`, { status });
-    return res.data; // Trả về OrderResponse
+    try {
+      const res = await api.put(`/api/orders/admin/${orderId}/status`, { status });
+      return res.data; // Trả về ApiResponse<OrderResponse>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể cập nhật trạng thái đơn hàng');
+      throw err;
+    }
   },
 
   // Thêm số tracking
   addTrackingNumber: async (orderId, trackingNumber) => {
-    const res = await api.put(`/api/orders/admin/${orderId}/tracking`, { trackingNumber });
-    return res.data; // Trả về OrderResponse
-  },
-
-  // Tìm kiếm đơn hàng
-  searchOrders: async (params = {}) => {
     try {
-      const res = await api.get('/api/orders/admin/search', { params });
-      return res.data;
+      const res = await api.put(`/api/orders/admin/${orderId}/tracking`, { trackingNumber });
+      return res.data; // Trả về ApiResponse<OrderResponse>
     } catch (err) {
-      console.error('Search Orders Error:', err.message);
-      if (err.message.includes("Ward not found")) {
-        message.error("Mã xã không hợp lệ. Vui lòng kiểm tra lại.");
-      } else if (err.message.includes("District not found")) {
-        message.error("Mã huyện không hợp lệ. Vui lòng kiểm tra lại.");
-      } else if (err.message.includes("Province not found")) {
-        message.error("Mã tỉnh không hợp lệ. Vui lòng kiểm tra lại.");
+      const errorMessage = err.response?.data?.message || 'Không thể thêm số tracking';
+      if (errorMessage.includes('Tracking number is required')) {
+        message.error('Vui lòng nhập số tracking');
       } else {
-        message.error("Lỗi khi tìm kiếm đơn hàng: " + err.message);
+        message.error(errorMessage);
       }
       throw err;
     }
   },
+
+  // Tìm kiếm đơn hàng
+  searchOrders: async (searchRequest = {}, page = 0, size = 20) => {
+    try {
+      const res = await api.post(`/api/orders/search?page=${page}&size=${size}`, searchRequest);
+      return res.data; // Trả về ApiResponse<PageResponse<OrderResponse>>
+    } catch (err) {
+      const errorMessage = err.response?.data?.message || 'Lỗi khi tìm kiếm đơn hàng';
+      if (errorMessage.includes('Province not found')) {
+        message.error('Mã tỉnh không hợp lệ. Vui lòng kiểm tra lại.');
+      } else if (errorMessage.includes('District not found')) {
+        message.error('Mã huyện không hợp lệ. Vui lòng kiểm tra lại.');
+      } else if (errorMessage.includes('Ward not found')) {
+        message.error('Mã xã không hợp lệ. Vui lòng kiểm tra lại.');
+      } else {
+        message.error(errorMessage);
+      }
+      throw err;
+    }
+  },
+
+  // ================== DASHBOARD ==================
+
+  // Lấy thống kê theo ngày trong tháng
+  getDailyTransactions: async (month, year) => {
+    try {
+      const res = await api.get(`/api/orders/daily-transactions`, {
+        params: { month, year },
+      });
+      return res.data; // Map<day, count>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy thống kê theo ngày');
+      throw err;
+    }
+  },
+
+  // Lấy thống kê theo tuần hiện tại
+  getWeeklyTransactions: async () => {
+    try {
+      const res = await api.get(`/api/orders/weekly-transactions`);
+      return res.data; // Map<dayOfWeek, count>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy thống kê theo tuần');
+      throw err;
+    }
+  },
+
+ // Lấy tổng quan KPI
+  getSummary: async () => {
+    try {
+      const res = await api.get("/api/orders/summary");
+      return res.data; 
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy thống kê tổng quan");
+      throw err;
+    }
+  },
 };
+
+
 
 export default adminOrderService;
