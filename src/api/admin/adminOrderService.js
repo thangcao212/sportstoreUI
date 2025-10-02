@@ -107,6 +107,53 @@ const adminOrderService = {
       throw err;
     }
   },
+
+  // ================== ORDER STATS ==================
+
+// Tỷ lệ đơn hàng theo trạng thái
+getOrderStatusRatio: async () => {
+  try {
+    const res = await api.get("/api/orders/status-ratio");
+    return res.data;
+  } catch (err) {
+    message.error(err.response?.data?.message || "Không thể lấy tỷ lệ trạng thái đơn hàng");
+    throw err;
+  }
+},
+
+// Doanh thu theo tháng trong năm
+getMonthlyRevenue: async (year) => {
+  try {
+    const res = await api.get("/api/orders/monthly-revenue", { params: { year } });
+    return res.data;
+  } catch (err) {
+    message.error(err.response?.data?.message || "Không thể lấy doanh thu theo tháng");
+    throw err;
+  }
+},
+
+// Top sản phẩm bán chạy
+getTopProducts: async (limit = 5) => {
+  try {
+    const res = await api.get("/api/orders/top-products", { params: { limit } });
+    return res.data;
+  } catch (err) {
+    message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
+    throw err;
+  }
+},
+
+// Tỷ lệ đơn hàng theo trạng thái
+getOrderStatusRatio: async () => {
+  try {
+    const res = await api.get("/api/orders/status-ratio");
+    return res.data;
+  } catch (err) {
+    message.error(err.response?.data?.message || "Không thể lấy tỷ lệ trạng thái đơn hàng");
+    throw err;
+  }
+},
+
 };
 
 
