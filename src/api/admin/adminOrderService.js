@@ -71,6 +71,29 @@ const adminOrderService = {
     }
   },
 
+  // Xác nhận xử lý đơn COD
+  confirmProcessing: async (orderId) => {
+    try {
+      const res = await api.put(`/api/orders/admin/${orderId}/confirm-processing`);
+      return res.data;
+    } catch (err) {
+      message.error(err.message || "Không thể xác nhận xử lý đơn");
+      throw err;
+    }
+  },
+
+  // Xác nhận thanh toán COD
+  confirmCodPayment: async (orderId) => {
+    try {
+      const res = await api.put(`/api/orders/admin/${orderId}/confirm-cod-payment`);
+      return res.data;
+    } catch (err) {
+      message.error(err.message || "Không thể xác nhận thanh toán COD");
+      throw err;
+    }
+  },
+
+
   // ================== DASHBOARD ==================
 
   // Lấy thống kê theo ngày trong tháng
@@ -97,7 +120,7 @@ const adminOrderService = {
     }
   },
 
- // Lấy tổng quan KPI
+  // Lấy tổng quan KPI
   getSummary: async () => {
     try {
       const res = await api.get("/api/orders/summary");
@@ -110,52 +133,49 @@ const adminOrderService = {
 
   // ================== ORDER STATS ==================
 
-// Tỷ lệ đơn hàng theo trạng thái
-getOrderStatusRatio: async () => {
-  try {
-    const res = await api.get("/api/orders/status-ratio");
-    return res.data;
-  } catch (err) {
-    message.error(err.response?.data?.message || "Không thể lấy tỷ lệ trạng thái đơn hàng");
-    throw err;
-  }
-},
+  // Tỷ lệ đơn hàng theo trạng thái
+  getOrderStatusRatio: async () => {
+    try {
+      const res = await api.get("/api/orders/status-ratio");
+      return res.data;
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy tỷ lệ trạng thái đơn hàng");
+      throw err;
+    }
+  },
 
-// Doanh thu theo tháng trong năm
-getMonthlyRevenue: async (year) => {
-  try {
-    const res = await api.get("/api/orders/monthly-revenue", { params: { year } });
-    return res.data;
-  } catch (err) {
-    message.error(err.response?.data?.message || "Không thể lấy doanh thu theo tháng");
-    throw err;
-  }
-},
+  // Doanh thu theo tháng trong năm
+  getMonthlyRevenue: async (year) => {
+    try {
+      const res = await api.get("/api/orders/monthly-revenue", { params: { year } });
+      return res.data;
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy doanh thu theo tháng");
+      throw err;
+    }
+  },
 
-// Top sản phẩm bán chạy
-getTopProducts: async (limit = 5) => {
-  try {
-    const res = await api.get("/api/orders/top-products", { params: { limit } });
-    return res.data;
-  } catch (err) {
-    message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
-    throw err;
-  }
-},
-
-// Tỷ lệ đơn hàng theo trạng thái
-getOrderStatusRatio: async () => {
-  try {
-    const res = await api.get("/api/orders/status-ratio");
-    return res.data;
-  } catch (err) {
-    message.error(err.response?.data?.message || "Không thể lấy tỷ lệ trạng thái đơn hàng");
-    throw err;
-  }
-},
-
+  // Top sản phẩm bán chạy
+  getTopProducts: async (limit = 5) => {
+    try {
+      const res = await api.get("/api/orders/top-products", { params: { limit } });
+      return res.data;
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
+      throw err;
+    }
+  },
+  
+  // Lấy danh sách đơn hàng theo userId
+  getOrdersByUser: async (userId) => {
+    try {
+      const res = await api.get(`/api/orders/user/${userId}`);
+      return res.data; // ApiResponse<List<OrderResponse>>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy danh sách đơn hàng của người dùng');
+      throw err;
+    }
+  },
 };
-
-
 
 export default adminOrderService;

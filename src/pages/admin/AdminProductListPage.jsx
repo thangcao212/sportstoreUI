@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
+  Card,
   Table,
   Button,
   Modal,
@@ -14,17 +15,26 @@ import {
   Spin,
   Row,
   Col,
-  Carousel,
+  Typography,
+  Collapse,
+  Divider,
+  Badge,
+  Tooltip,
+  Tag,
+  Descriptions,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, SearchOutlined } from '@ant-design/icons';
-import { debounce } from 'lodash'; // Thêm lodash để debounce tìm kiếm
+import { PlusOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, ClearOutlined, EyeOutlined, EditOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { debounce } from 'lodash';
 import productService from '../../api/productService';
 import categoryService from '../../api/categoryService';
+
+const { Title } = Typography;
+const { Panel } = Collapse;
 
 const AdminProductListPage = () => {
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
-  const [pagination, setPagination] = useState({ current: 1, pageSize: 5 });
+  const [pagination, setPagination] = useState({ current: 1, pageSize: 10 });
   const [loading, setLoading] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -48,8 +58,8 @@ const AdminProductListPage = () => {
     maxStock: null,
   });
 
-  // Định nghĩa buildCascaderOptions trước useMemo
-  const buildCascaderOptions = (list, parentId = null) =>
+  // Định nghĩa buildCascaderOptions
+  const buildCascaderOptions = useCallback((list, parentId = null) =>
     list
       .filter((item) => item.parentId === parentId)
       .map((item) => ({
@@ -61,7 +71,8 @@ const AdminProductListPage = () => {
         (item) =>
           item.children.length > 0 ||
           list.filter((child) => child.parentId === item.value).length === 0
-      );
+      )
+  , []);
 
   // Tối ưu danh sách tùy chọn danh mục bằng useMemo
   const cascaderOptions = useMemo(() => buildCascaderOptions(categories), [categories]);
@@ -75,7 +86,7 @@ const AdminProductListPage = () => {
   }, [pagination, searchParams]);
 
   // Lấy danh sách sản phẩm từ API
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
       const params = {
@@ -105,10 +116,10 @@ const AdminProductListPage = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagination, searchParams]);
 
   // Lấy danh sách danh mục từ API
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const data = await categoryService.getAllCategories();
       if (Array.isArray(data)) {
@@ -121,10 +132,10 @@ const AdminProductListPage = () => {
       message.error('Không thể tải danh mục.');
       setCategories([]);
     }
-  };
+  }, []);
 
   // Tìm đường dẫn danh mục cho sản phẩm
-  const findCategoryPath = (categoryId, allCategories) => {
+  const findCategoryPath = useCallback((categoryId, allCategories) => {
     const path = [];
     let currentId = categoryId;
 
@@ -136,10 +147,10 @@ const AdminProductListPage = () => {
     }
 
     return path.length > 0 ? path : [];
-  };
+  }, []);
 
   // Mở modal tạo sản phẩm mới
-  const openCreateModal = () => {
+  const openCreateModal = useCallback(() => {
     form.resetFields();
     setFileList([]);
     setImagesToDelete([]);
@@ -147,10 +158,10 @@ const AdminProductListPage = () => {
     setIsEditMode(false);
     setEditingProduct(null);
     setModalVisible(true);
-  };
+  }, [form]);
 
   // Mở modal chỉnh sửa sản phẩm
-  const openEditModal = (product) => {
+  const openEditModal = useCallback((product) => {
     setIsEditMode(true);
     setEditingProduct(product);
 
@@ -185,10 +196,10 @@ const AdminProductListPage = () => {
 
     setImagesToDelete([]);
     setModalVisible(true);
-  };
+  }, [form, categories, findCategoryPath]);
 
   // Xử lý gửi form (tạo hoặc cập nhật sản phẩm)
-  const handleSubmit = async (values) => {
+  const handleSubmit = useCallback(async (values) => {
     setUploading(true);
     try {
       // Kiểm tra kích thước hợp lệ
@@ -250,10 +261,10 @@ const AdminProductListPage = () => {
     } finally {
       setUploading(false);
     }
-  };
+  }, [sizes, fileList, imagesToDelete, isEditMode, editingProduct, fetchProducts]);
 
   // Xóa sản phẩm
-  const handleDelete = async (id) => {
+  const handleDelete = useCallback(async (id) => {
     try {
       await productService.deleteProduct(id);
       message.success('Đã xóa sản phẩm.');
@@ -261,33 +272,36 @@ const AdminProductListPage = () => {
     } catch (err) {
       message.error(err.response?.data?.message || err.message || 'Không thể xóa sản phẩm.');
     }
-  };
+  }, [fetchProducts]);
 
   // Xóa ảnh khỏi danh sách
-  const handleDeleteImage = (image) => {
+  const handleDeleteImage = useCallback((image) => {
     const newFileList = fileList.filter((file) => file.uid !== image.uid);
     setFileList(newFileList);
 
     if (image.imageId) {
       setImagesToDelete((prev) => [...prev, image.imageId]);
     }
-  };
+  }, [fileList]);
 
   // Xử lý tìm kiếm với debounce
-  const handleSearchChange = debounce((values) => {
-    setSearchParams({
-      searchValue: values.searchValue || '',
-      categoryId: Array.isArray(values.categoryId) ? values.categoryId[values.categoryId.length - 1] : null,
-      minPrice: values.minPrice || null,
-      maxPrice: values.maxPrice || null,
-      minStock: values.minStock || null,
-      maxStock: values.maxStock || null,
-    });
-    setPagination({ ...pagination, current: 1 });
-  }, 500);
+  const handleSearchChange = useCallback(
+    debounce((values) => {
+      setSearchParams({
+        searchValue: values.searchValue || '',
+        categoryId: Array.isArray(values.categoryId) ? values.categoryId[values.categoryId.length - 1] : null,
+        minPrice: values.minPrice || null,
+        maxPrice: values.maxPrice || null,
+        minStock: values.minStock || null,
+        maxStock: values.maxStock || null,
+      });
+      setPagination({ ...pagination, current: 1 });
+    }, 500),
+    [pagination]
+  );
 
   // Xóa bộ lọc tìm kiếm
-  const handleResetSearch = () => {
+  const handleResetSearch = useCallback(() => {
     searchForm.resetFields();
     setSearchParams({
       searchValue: '',
@@ -299,67 +313,120 @@ const AdminProductListPage = () => {
     });
     setPagination({ ...pagination, current: 1 });
     fetchProducts();
-  };
+  }, [searchForm, pagination, fetchProducts]);
 
   // Hiển thị modal xem trước ảnh
-  const showImagePreview = (images) => {
+  const showImagePreview = useCallback((images) => {
     Modal.info({
       title: 'Xem ảnh sản phẩm',
       content: (
-        <Carousel>
+        <div style={{ textAlign: 'center' }}>
           {images.map((img, i) => (
-            <div key={i}>
-              <img src={img.imageUrl} alt={`Ảnh sản phẩm ${i + 1}`} style={{ width: '100%' }} />
-            </div>
+            <img
+              key={i}
+              src={img.imageUrl}
+              alt={`Ảnh sản phẩm ${i + 1}`}
+              style={{ width: '100%', maxWidth: '400px', margin: '8px auto', display: 'block', borderRadius: '8px' }}
+            />
           ))}
-        </Carousel>
+        </div>
       ),
-      width: 600,
+      width: 500,
+      okText: 'Đóng',
     });
-  };
+  }, []);
 
-  // Cấu hình cột bảng
+  // Cấu hình cột bảng - Compact và responsive
   const columns = [
-    { title: 'Tên', dataIndex: 'name' },
-    { title: 'Mô tả', dataIndex: 'description' },
-    { title: 'Giá', dataIndex: 'price', render: (v) => `${v?.toLocaleString() || 0} đ` },
-    { title: 'Tồn kho', dataIndex: 'stockQuantity' },
+    {
+      title: 'Tên',
+      dataIndex: 'name',
+      ellipsis: true,
+      width: 200,
+      render: (text) => <Tooltip title={text}><span>{text}</span></Tooltip>,
+    },
+    {
+      title: 'Mô tả',
+      dataIndex: 'description',
+      ellipsis: true,
+      width: 150,
+      render: (text) => <Tooltip title={text}><span>{text || '—'}</span></Tooltip>,
+    },
+    {
+      title: 'Giá',
+      dataIndex: 'price',
+      width: 100,
+      align: 'right',
+      render: (v) => <Badge status="success" text={`${v?.toLocaleString() || 0} đ`} />,
+    },
+    {
+      title: 'Tồn kho',
+      dataIndex: 'stockQuantity',
+      width: 80,
+      align: 'center',
+      render: (v) => <Badge status={v > 0 ? 'success' : 'error'} text={v || 0} />,
+    },
     {
       title: 'Kích thước',
       dataIndex: 'sizes',
+      width: 150,
       render: (sizes) =>
         sizes?.length > 0
-          ? sizes.map((s) => `${s.size} (${s.stockQuantity})`).join(', ')
+          ? sizes.map((s) => (
+              <Tag key={s.size} color="blue">
+                {s.size} ({s.stockQuantity})
+              </Tag>
+            ))
           : '—',
     },
     {
       title: 'Ảnh',
       dataIndex: 'images',
+      width: 120,
       render: (images) =>
         images?.length > 0 ? (
-          <Space>
+          <Space size="small">
             {images.slice(0, 3).map((img, i) => (
               <img
                 key={i}
                 src={img.imageUrl}
-                alt={`Ảnh sản phẩm ${i + 1}`}
-                width={40}
-                height={40}
-                style={{ objectFit: 'cover', cursor: 'pointer' }}
+                alt={`Ảnh ${i + 1}`}
+                width={30}
+                height={30}
+                style={{ objectFit: 'cover', cursor: 'pointer', borderRadius: '4px' }}
                 onClick={() => showImagePreview(images)}
               />
             ))}
-            {images.length > 3 && <span>+{images.length - 3}</span>}
+            {images.length > 3 && <Tooltip title={`+${images.length - 3} ảnh`}><Badge count={images.length - 3} size="small" /></Tooltip>}
           </Space>
-        ) : '—',
+        ) : (
+          <span style={{ color: '#ccc' }}>—</span>
+        ),
     },
     {
       title: 'Thao tác',
+      key: 'actions',
+      width: 120,
+      fixed: 'right',
       render: (_, record) => (
-        <Space>
-          <Button onClick={() => openEditModal(record)}>Sửa</Button>
-          <Popconfirm title="Xác nhận xóa sản phẩm?" onConfirm={() => handleDelete(record.id)}>
-            <Button danger>Xóa</Button>
+        <Space size="small">
+          <Tooltip title="Sửa">
+            <Button
+              type="link"
+              icon={<EditOutlined />}
+              onClick={() => openEditModal(record)}
+              size="small"
+            />
+          </Tooltip>
+          <Popconfirm
+            title="Xác nhận xóa sản phẩm?"
+            onConfirm={() => handleDelete(record.id)}
+            okText="Xóa"
+            cancelText="Hủy"
+          >
+            <Tooltip title="Xóa">
+              <Button type="link" danger icon={<DeleteOutlined />} size="small" />
+            </Tooltip>
           </Popconfirm>
         </Space>
       ),
@@ -373,7 +440,7 @@ const AdminProductListPage = () => {
     onChange: ({ fileList: newFileList }) => setFileList(newFileList),
     beforeUpload: (file) => {
       const isJpgOrPng = file.type === 'image/jpeg' || file.type === 'image/png';
-      const isLt2M = file.size / 1024 / 1024 < 2; // Giới hạn 2MB
+      const isLt2M = file.size / 1024 / 1024 < 2;
       if (!isJpgOrPng) {
         message.error('Chỉ cho phép tải lên file JPG hoặc PNG!');
         return Upload.LIST_IGNORE;
@@ -382,139 +449,173 @@ const AdminProductListPage = () => {
         message.error('Ảnh phải nhỏ hơn 2MB!');
         return Upload.LIST_IGNORE;
       }
-      return false; // Ngăn upload tự động
+      return false;
     },
-    onRemove: (file) => {
-      handleDeleteImage(file);
-      return true;
-    },
+    onRemove: handleDeleteImage,
     multiple: true,
+    maxCount: 8,
   };
 
   return (
-    <div>
-      <h2>Quản lý sản phẩm</h2>
-
-      {/* Form tìm kiếm */}
-      <Form
-        form={searchForm}
-        layout="vertical"
-        onValuesChange={(_, values) => handleSearchChange(values)}
-        onFinish={handleSearchChange}
-        style={{ marginBottom: 16 }}
-      >
-        <Row gutter={16}>
-          <Col span={8}>
-            <Form.Item name="searchValue" label="Tìm kiếm (tên/mô tả)">
-              <Input placeholder="Nhập tên hoặc mô tả sản phẩm" allowClear />
-            </Form.Item>
-          </Col>
-          <Col span={8}>
-            <Form.Item name="categoryId" label="Danh mục">
-              <Cascader
-                options={cascaderOptions}
-                placeholder="Chọn danh mục"
-                changeOnSelect
-                allowClear
-                style={{ width: '100%' }}
-                displayRender={(labels, selectedOptions) =>
-                  selectedOptions
-                    ?.filter((opt) => opt && opt.label)
-                    .map((opt) => opt.label)
-                    .join(' / ') || labels.join(' / ')
-                }
-              />
-            </Form.Item>
-          </Col>
-          <Col span={8}>
-            <Form.Item label="Khoảng giá (VNĐ)">
+    <div style={{ padding: 24, background: '#f0f2f5', minHeight: '100vh' }}>
+      <Row gutter={24}>
+        <Col span={24}>
+          <Card
+            title={
               <Space>
-                <Form.Item name="minPrice" noStyle>
-                  <InputNumber
-                    min={0}
-                    placeholder="Giá tối thiểu"
-                    formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                    parser={(value) => value.replace(/,/g, '')}
-                    step={1000}
-                    style={{ width: 120 }}
-                  />
-                </Form.Item>
-                <span>-</span>
-                <Form.Item name="maxPrice" noStyle>
-                  <InputNumber
-                    min={0}
-                    placeholder="Giá tối đa"
-                    formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                    parser={(value) => value.replace(/,/g, '')}
-                    step={1000}
-                    style={{ width: 120 }}
-                  />
-                </Form.Item>
+                <Title level={3} style={{ margin: 0, color: '#1890ff' }}>
+                  📦 Quản lý sản phẩm
+                </Title>
+                <Badge count={total} style={{ backgroundColor: '#52c41a' }} />
               </Space>
-            </Form.Item>
-          </Col>
-        </Row>
-        <Row gutter={16}>
-          <Col span={8}>
-            <Form.Item label="Tồn kho">
+            }
+            extra={
               <Space>
-                <Form.Item name="minStock" noStyle>
-                  <InputNumber min={0} placeholder="Tồn kho tối thiểu" style={{ width: 120 }} />
-                </Form.Item>
-                <span>-</span>
-                <Form.Item name="maxStock" noStyle>
-                  <InputNumber min={0} placeholder="Tồn kho tối đa" style={{ width: 120 }} />
-                </Form.Item>
-              </Space>
-            </Form.Item>
-          </Col>
-          <Col span={16}>
-            <Form.Item label=" ">
-              <Space>
-                <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
-                  Tìm kiếm
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  onClick={openCreateModal}
+                  size="small"
+                >
+                  Thêm sản phẩm
                 </Button>
-                <Button onClick={handleResetSearch}>Xóa bộ lọc</Button>
+                <Button
+                  icon={<ReloadOutlined />}
+                  onClick={fetchProducts}
+                  loading={loading}
+                  size="small"
+                >
+                  Làm mới
+                </Button>
               </Space>
-            </Form.Item>
-          </Col>
-        </Row>
-      </Form>
+            }
+            bordered={false}
+            style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}
+          >
+            {/* Form tìm kiếm - Collapsible */}
+            <Collapse ghost defaultActiveKey={['search']} style={{ marginBottom: 16 }}>
+              <Panel header={<Space><SearchOutlined /> <span>Tìm kiếm & Lọc</span></Space>} key="search">
+                <Form
+                  form={searchForm}
+                  layout="vertical"
+                  onValuesChange={(_, values) => handleSearchChange(values)}
+                  onFinish={handleSearchChange}
+                >
+                  <Row gutter={16}>
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item name="searchValue" label="Tìm kiếm">
+                        <Input placeholder="Tên hoặc mô tả sản phẩm" allowClear prefix={<SearchOutlined />} />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item name="categoryId" label="Danh mục">
+                        <Cascader
+                          options={cascaderOptions}
+                          placeholder="Chọn danh mục"
+                          changeOnSelect
+                          allowClear
+                          style={{ width: '100%' }}
+                          displayRender={(labels) => labels.join(' / ')}
+                        />
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item label="Khoảng giá (VNĐ)">
+                        <Space.Compact block>
+                          <Form.Item name="minPrice" noStyle>
+                            <InputNumber
+                              min={0}
+                              placeholder="Từ"
+                              formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                              parser={(value) => value.replace(/,/g, '')}
+                              style={{ width: '50%' }}
+                            />
+                          </Form.Item>
+                          <Form.Item name="maxPrice" noStyle>
+                            <InputNumber
+                              min={0}
+                              placeholder="Đến"
+                              formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                              parser={(value) => value.replace(/,/g, '')}
+                              style={{ width: '50%' }}
+                            />
+                          </Form.Item>
+                        </Space.Compact>
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item label="Tồn kho">
+                        <Space.Compact block>
+                          <Form.Item name="minStock" noStyle>
+                            <InputNumber min={0} placeholder="Từ" style={{ width: '50%' }} />
+                          </Form.Item>
+                          <Form.Item name="maxStock" noStyle>
+                            <InputNumber min={0} placeholder="Đến" style={{ width: '50%' }} />
+                          </Form.Item>
+                        </Space.Compact>
+                      </Form.Item>
+                    </Col>
+                  </Row>
+                  <Row>
+                    <Col span={24}>
+                      <Space>
+                        <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                          Tìm kiếm
+                        </Button>
+                        <Button onClick={handleResetSearch} icon={<ClearOutlined />}>
+                          Xóa bộ lọc
+                        </Button>
+                      </Space>
+                    </Col>
+                  </Row>
+                </Form>
+              </Panel>
+            </Collapse>
 
-      {/* Nút thêm sản phẩm */}
-      <Button
-        type="primary"
-        icon={<PlusOutlined />}
-        onClick={openCreateModal}
-        style={{ marginBottom: 16 }}
-      >
-        Thêm sản phẩm
-      </Button>
-
-      {/* Bảng danh sách sản phẩm */}
-      <Table
-        rowKey="id"
-        dataSource={products}
-        columns={columns}
-        loading={loading}
-        pagination={{
-          current: pagination.current,
-          pageSize: pagination.pageSize,
-          total: total,
-          showSizeChanger: true,
-          showTotal: (total, range) => `${range[0]}-${range[1]} trên ${total} sản phẩm`,
-        }}
-        onChange={(p) => setPagination({ current: p.current, pageSize: p.pageSize })}
-      />
+            {/* Bảng danh sách sản phẩm */}
+            <Divider />
+            <Spin spinning={loading}>
+              <Table
+                rowKey="id"
+                dataSource={products}
+                columns={columns}
+                loading={loading}
+                pagination={{
+                  current: pagination.current,
+                  pageSize: pagination.pageSize,
+                  total: total,
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  showTotal: (total, range) => `${range[0]}-${range[1]} trên ${total} sản phẩm`,
+                  position: ['bottomCenter'],
+                }}
+                onChange={(p) => setPagination({ current: p.current, pageSize: p.pageSize })}
+                scroll={{ x: 1000, y: 500 }}
+                bordered
+                size="small"
+                style={{ borderRadius: 8 }}
+              />
+            </Spin>
+          </Card>
+        </Col>
+      </Row>
 
       {/* Modal thêm/sửa sản phẩm */}
       <Modal
-        title={isEditMode ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
+        title={
+          <Title level={5} style={{ margin: 0 }}>
+            {isEditMode ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}
+          </Title>
+        }
         open={modalVisible}
         onCancel={() => setModalVisible(false)}
         onOk={() => form.submit()}
         confirmLoading={uploading}
+        width={900}
         destroyOnClose={true}
+        okText="Lưu"
+        cancelText="Hủy"
+        bodyStyle={{ padding: '24px' }}
       >
         <Spin spinning={uploading}>
           <Form
@@ -523,29 +624,36 @@ const AdminProductListPage = () => {
             onFinish={handleSubmit}
             key={isEditMode ? editingProduct?.id : 'create'}
           >
-            <Form.Item
-              name="name"
-              label="Tên sản phẩm"
-              rules={[{ required: true, message: 'Vui lòng nhập tên sản phẩm!' }]}
-            >
-              <Input placeholder="Nhập tên sản phẩm" />
-            </Form.Item>
+            <Row gutter={24}>
+              <Col span={12}>
+                <Form.Item
+                  name="name"
+                  label="Tên sản phẩm"
+                  rules={[{ required: true, message: 'Vui lòng nhập tên sản phẩm!' }]}
+                >
+                  <Input placeholder="Nhập tên sản phẩm" prefix={<EditOutlined />} />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item
+                  name="price"
+                  label="Giá (VNĐ)"
+                  rules={[{ required: true, message: 'Vui lòng nhập giá sản phẩm!' }]}
+                >
+                  <InputNumber
+                    min={0}
+                    style={{ width: '100%' }}
+                    formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                    parser={(value) => value.replace(/,/g, '')}
+                    step={1000}
+                    placeholder="Nhập giá sản phẩm"
+                    prefix="₫"
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
             <Form.Item name="description" label="Mô tả">
-              <Input.TextArea placeholder="Nhập mô tả sản phẩm" />
-            </Form.Item>
-            <Form.Item
-              name="price"
-              label="Giá (VNĐ)"
-              rules={[{ required: true, message: 'Vui lòng nhập giá sản phẩm!' }]}
-            >
-              <InputNumber
-                min={0}
-                style={{ width: '100%' }}
-                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                parser={(value) => value.replace(/,/g, '')}
-                step={1000}
-                placeholder="Nhập giá sản phẩm"
-              />
+              <Input.TextArea rows={3} placeholder="Nhập mô tả sản phẩm" />
             </Form.Item>
             <Form.Item
               name="categoryId"
@@ -556,66 +664,94 @@ const AdminProductListPage = () => {
                 options={cascaderOptions}
                 placeholder="Chọn danh mục"
                 changeOnSelect
+                allowClear
                 style={{ width: '100%' }}
-                displayRender={(labels, selectedOptions) =>
-                  selectedOptions
-                    ?.filter((opt) => opt && opt.label)
-                    .map((opt) => opt.label)
-                    .join(' / ') || labels.join(' / ')
-                }
+                displayRender={(labels) => labels.join(' / ')}
               />
             </Form.Item>
-            <Form.Item label="Kích thước & Tồn kho">
-              {sizes.map((item, index) => (
-                <Space key={index} style={{ display: 'flex', marginBottom: 8 }} align="baseline">
-                  <Input
-                    placeholder="Size (VD: S, M, 38...)"
-                    value={item.size}
-                    onChange={(e) => {
-                      const newSizes = [...sizes];
-                      newSizes[index].size = e.target.value;
-                      setSizes(newSizes);
-                    }}
-                    aria-label={`Kích thước ${index + 1}`}
-                  />
-                  <InputNumber
-                    placeholder="Tồn kho"
-                    min={0}
-                    value={item.stockQuantity}
-                    onChange={(value) => {
-                      const newSizes = [...sizes];
-                      newSizes[index].stockQuantity = value || 0;
-                      setSizes(newSizes);
-                    }}
-                    aria-label={`Tồn kho cho kích thước ${index + 1}`}
-                  />
-                  <Button
-                    danger
-                    onClick={() => {
-                      const newSizes = sizes.filter((_, i) => i !== index);
-                      setSizes(newSizes);
-                    }}
-                    icon={<DeleteOutlined />}
-                    aria-label={`Xóa kích thước ${index + 1}`}
-                  />
-                </Space>
-              ))}
+            <Form.Item label={
+              <Space>
+                <InfoCircleOutlined />
+                <span>Kích thước & Tồn kho (VD: S - 10 cái, M - 20 cái)</span>
+              </Space>
+            }>
+              <div style={{ 
+                maxHeight: 200, 
+                overflowY: 'auto', 
+                border: '1px solid #d9d9d9', 
+                padding: 12, 
+                borderRadius: 6,
+                background: '#fafafa'
+              }}>
+                <Descriptions bordered size="small" column={1}>
+                  {sizes.map((item, index) => (
+                    <Descriptions.Item key={index} label={`Kích thước ${index + 1}`}>
+                      <Space>
+                        <Input
+                          placeholder="Size (VD: S, M, 38...)"
+                          value={item.size}
+                          onChange={(e) => {
+                            const newSizes = [...sizes];
+                            newSizes[index].size = e.target.value;
+                            setSizes(newSizes);
+                          }}
+                          style={{ width: 80 }}
+                        />
+                        <span style={{ color: '#666' }}>-</span>
+                        <InputNumber
+                          placeholder="Số lượng"
+                          min={0}
+                          value={item.stockQuantity}
+                          onChange={(value) => {
+                            const newSizes = [...sizes];
+                            newSizes[index].stockQuantity = value || 0;
+                            setSizes(newSizes);
+                          }}
+                          style={{ width: 80 }}
+                          formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                          parser={(value) => value.replace(/,/g, '')}
+                        />
+                        <span style={{ color: '#666' }}>cái</span>
+                        <Button
+                          danger
+                          onClick={() => {
+                            const newSizes = sizes.filter((_, i) => i !== index);
+                            setSizes(newSizes);
+                          }}
+                          icon={<DeleteOutlined />}
+                          size="small"
+                          shape="circle"
+                        />
+                      </Space>
+                    </Descriptions.Item>
+                  ))}
+                </Descriptions>
+              </div>
               <Button
                 type="dashed"
                 onClick={() => setSizes([...sizes, { size: '', stockQuantity: 0 }])}
                 block
                 icon={<PlusOutlined />}
-                style={{ marginTop: 8 }}
+                style={{ marginTop: 12 }}
               >
-                Thêm kích thước
+                Thêm kích thước mới
               </Button>
+              <div style={{ fontSize: 12, color: '#999', marginTop: 4 }}>
+                <InfoCircleOutlined /> Tổng tồn kho: {sizes.reduce((sum, item) => sum + (item.stockQuantity || 0), 0)} cái
+              </div>
             </Form.Item>
-            <Form.Item label="Ảnh">
+            <Form.Item label={
+              <Space>
+                <InfoCircleOutlined />
+                <span>Ảnh sản phẩm (Tối đa 8 ảnh, JPG/PNG, &lt; 2MB)</span>
+
+              </Space>
+            }>
               <Upload {...uploadProps}>
                 {fileList.length < 8 && (
-                  <div>
-                    <PlusOutlined />
-                    <div style={{ marginTop: 8 }}>Tải ảnh lên</div>
+                  <div style={{ textAlign: 'center' }}>
+                    <PlusOutlined style={{ fontSize: 24, color: '#999' }} />
+                    <div style={{ marginTop: 8, color: '#999' }}>Tải ảnh lên</div>
                   </div>
                 )}
               </Upload>
