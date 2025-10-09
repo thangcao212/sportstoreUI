@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, memo } from "react";
 import {
   Carousel,
   Card,
@@ -7,196 +7,650 @@ import {
   Typography,
   Spin,
   message,
+  Button,
+  Badge,
+  Rate,
+  Empty,
+  Image,
+  Modal,
+  Space,
+  Form,
+  Input,
 } from "antd";
+import {
+  EyeOutlined,
+  HeartOutlined,
+  ShoppingCartOutlined,
+  FireFilled,
+  RightOutlined,
+  MailOutlined,
+  StarFilled,
+  LeftOutlined,
+} from "@ant-design/icons";
+import Slider from "react-slick";
+import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 import productService from "../api/productService";
-import Slider from "react-slick"; // import thư viện react-slick
-import { useNavigate } from 'react-router-dom';
+import categoryService from "../api/categoryService";
 
+const { Title, Text, Paragraph } = Typography;
 
+const categoryIcons = {
+  "bóng đá": "⚽",
+  "bóng bàn": "🏓",
+  "bóng rổ": "🏀",
+  "cầu lông": "🏸",
+  "quần vợt": "🎾",
+  "giày": "👟",
+  "phụ kiện": "🎒",
+};
 
-const { Title, Text } = Typography;
+// Memoized ProductCard để optimize - Nâng cấp với animation mượt hơn
+const ProductCard = memo(({ product, onQuickView, navigate }) => (
+  <motion.div
+    whileHover={{ y: -12, scale: 1.03, rotate: 0.5 }}
+    whileTap={{ scale: 0.98 }}
+    transition={{ type: "spring", stiffness: 400, damping: 17 }}
+    className="product-card"
+  >
+    <Card
+      hoverable
+      onClick={() => navigate(`/products/${product.id}`)}
+      cover={
+        <div className="product-image-wrapper">
+          <motion.img
+            src={product.images?.[0]?.imageUrl || "https://via.placeholder.com/300x200?text=No+Image"}
+            alt={product.name}
+            loading="lazy"
+            initial={{ opacity: 0 }}
+            whileInView={{ opacity: 1 }}
+            transition={{ duration: 0.6 }}
+            style={{
+              height: 220,
+              objectFit: "cover",
+              borderRadius: "12px 12px 0 0",
+              width: "100%",
+              transition: "filter 0.3s ease",
+            }}
+            whileHover={{ filter: "brightness(1.1) saturate(1.2)" }}
+          />
+          <Badge
+            count={<FireFilled style={{ color: "#fff", fontSize: "16px" }} />}
+            className="hot-badge"
+            style={{
+              position: "absolute",
+              top: 8,
+              right: 8,
+              background: "linear-gradient(45deg, #ff6b6b, #ee5a52)",
+              borderRadius: "50%",
+              boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
+              transform: "scale(1)",
+              transition: "transform 0.3s ease",
+            }}
+          />
+          <motion.div 
+            className="quick-actions"
+            initial={{ opacity: 0, y: 10 }}
+            whileHover={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            <motion.Button
+              type="link"
+              icon={<EyeOutlined />}
+              size="small"
+              onClick={(e) => {
+                e.stopPropagation();
+                onQuickView(product);
+              }}
+              whileHover={{ scale: 1.1 }}
+              style={{ 
+                background: "rgba(255,255,255,0.95)", 
+                borderRadius: "50%", 
+                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
+                marginRight: 8 
+              }}
+            />
+            <motion.Button
+              type="link"
+              icon={<HeartOutlined />}
+              size="small"
+              whileHover={{ scale: 1.1 }}
+              style={{ 
+                background: "rgba(255,255,255,0.95)", 
+                borderRadius: "50%", 
+                boxShadow: "0 4px 12px rgba(0,0,0,0.15)" 
+              }}
+            />
+          </motion.div>
+        </div>
+      }
+      style={{
+        borderRadius: "12px",
+        boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
+        border: "none",
+        background: "linear-gradient(145deg, #ffffff, #f8f9fa)",
+        overflow: "hidden",
+        transition: "box-shadow 0.3s ease",
+      }}
+      bodyStyle={{ padding: "16px", background: "linear-gradient(145deg, #ffffff, #f8f9fa)" }}
+    >
+      <Card.Meta
+        title={
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <Text strong style={{ fontSize: "14px", margin: 0, lineHeight: 1.3 }}>
+                {product.name}
+              </Text>
+              <Text style={{ color: "#d32f2f", fontSize: "18px", fontWeight: "bold" }}>
+                {product.price?.toLocaleString()} đ
+              </Text>
+            </Space>
+          </motion.div>
+        }
+        description={
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
+            <Rate
+              disabled
+              defaultValue={product.rating || 4.2}
+              character={<StarFilled style={{ fontSize: "12px", color: "#faad14" }} />}
+              style={{ marginTop: "4px" }}
+            />
+          </motion.div>
+        }
+      />
+    </Card>
+  </motion.div>
+));
+
+ProductCard.displayName = "ProductCard";
 
 const HomePage = () => {
+  const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
+  const [featured, setFeatured] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [quickView, setQuickView] = useState(null);
+  const [email, setEmail] = useState("");
+  const [form] = Form.useForm();
   const navigate = useNavigate();
 
-
   useEffect(() => {
+    fetchCategories();
     fetchProducts();
   }, []);
+
+  const fetchCategories = async () => {
+    try {
+      const res = await categoryService.getRootCategories();
+      const data = res.data || res;
+      const mapped = data.map((cat) => ({
+        key: cat.id,
+        name: cat.name,
+        desc: cat.description || "Khám phá ngay",
+        icon: categoryIcons[cat.name.toLowerCase()] || "🏅",
+      }));
+      setCategories(mapped);
+    } catch (err) {
+      message.error("Không thể tải danh mục");
+      console.error(err);
+    }
+  };
 
   const fetchProducts = async () => {
     setLoading(true);
     try {
       const res = await productService.getAllProducts();
-      setProducts(res || []);
-    } catch (error) {
-      message.error("Không thể tải danh sách sản phẩm.");
+      const data = res.data || res || [];
+      setProducts(data);
+      setFeatured(data.filter((p) => p.isFeatured).slice(0, 8) || data.slice(0, 8));
+    } catch (err) {
+      message.error("Không thể tải sản phẩm");
+      console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div style={{ padding: "0 24px", background: "#f0f2f5" }}>
-      {/* Banner */}
-      <Carousel autoplay style={{ marginBottom: 24 }}>
-        <div>
-          <div
-            style={{
-              height: 400,
-              background: "url(https://img.pikbest.com/01/78/57/76kpIkbEsTgfX.jpg!f305cw) center/cover",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#fff",
-              fontSize: 32,
-              fontWeight: "bold",
-              textShadow: "2px 2px 4px rgba(0,0,0,0.5)",
-            }}
-          >
-            Khám phá giày thể thao mới nhất!
-          </div>
-        </div>
-        <div>
-          <div
-            style={{
-              height: 400,
-              background: "url(https://images.unsplash.com/photo-1552673597-e3e3529a8940) center/cover",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#fff",
-              fontSize: 32,
-              fontWeight: "bold",
-              textShadow: "2px 2px 4px rgba(0,0,0,0.5)",
-            }}
-          >
-            Chạy bộ cùng đam mê!
-          </div>
-        </div>
-        <div>
-          <div
-            style={{
-              height: 400,
-              background: "url(https://images.unsplash.com/photo-1599058917212-d750089bc07e) center/cover",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#fff",
-              fontSize: 32,
-              fontWeight: "bold",
-              textShadow: "2px 2px 4px rgba(0,0,0,0.5)",
-            }}
-          >
-            Dụng cụ thể thao - Sẵn sàng mọi thử thách!
-          </div>
-        </div>
-      </Carousel>
-
-      {/* Danh sách sản phẩm */}
-      <div style={{ marginBottom: 48 }}>
-        <Title level={2}>Tất cả sản phẩm</Title>
-        {loading ? (
-          <Spin />
-        ) : (
-          <Row gutter={[16, 16]}>
-            {products.map((product) => (
-              <Col key={product.id} xs={24} sm={12} md={8} lg={6}>
-              <Card
-  hoverable
-  onClick={() => navigate(`/products/${product.id}`)}
-  cover={
-    <img
-      alt={product.name}
-      src={product.images?.[0]?.imageUrl || "https://via.placeholder.com/300"}
-      style={{ height: 200, objectFit: "cover" }}
-    />
-  }
->
-
-                  <Card.Meta
-                    title={product.name}
-                    description={`${product.price?.toLocaleString()} đ`}
-                  />
-                </Card>
-              </Col>
-            ))}
-          </Row>
-        )}
-      </div>
-      {/* Băng chuyền sản phẩm nổi bật */}
-<div style={{ marginBottom: 48 }}>
-  <Title level={2}>Gợi ý cho bạn</Title>
-  {loading ? (
-    <Spin />
-  ) : (
-    <Slider
-       arrows={true}               // ✅ Hiện mũi tên trái/phải
-  autoplay={true}             // ✅ Tự động chạy
-  autoplaySpeed={3000}        // ✅ 3 giây/chuyển
-  dots={false}
-  infinite={true}
-  speed={500}
-  slidesToShow={4}            // ✅ 4 sản phẩm/lượt
-  slidesToScroll={1}
-  responsive={[
-    { breakpoint: 1200, settings: { slidesToShow: 3 } },
-    { breakpoint: 768, settings: { slidesToShow: 2 } },
-    { breakpoint: 480, settings: { slidesToShow: 1 } },
-  ]}
-    >
-      {products.map((product) => (
-        <div key={product.id} style={{ padding: '0 8px' }}>
-        <Card
-  hoverable
-  onClick={() => navigate(`/products/${product.id}`)}
-  style={{
-    transition: "transform 0.3s ease",
-  }}
-  bodyStyle={{ padding: 12 }}
-  cover={
-    <img
-      alt={product.name}
-      src={product.images?.[0]?.imageUrl || "https://via.placeholder.com/300"}
-      style={{ height: 200, objectFit: "cover" }}
-    />
-  }
-  onMouseEnter={(e) => {
-    e.currentTarget.style.transform = "translateY(-5px) scale(1.03)";
-  }}
-  onMouseLeave={(e) => {
-    e.currentTarget.style.transform = "translateY(0) scale(1)";
-  }}
->
-
-  <Card.Meta
-    title={product.name}
-    description={`${product.price?.toLocaleString()} đ`}
-  />
-          </Card>
-        </div>
-      ))}
-    </Slider>
-  )}
-</div>
-
-
-      {/* Footer */}
-      <div
-        style={{
-          textAlign: "center",
-          padding: "24px 0",
-          background: "#001529",
-          color: "#fff",
-          borderRadius: 8,
+  // Slider settings chung - Nâng cấp cho mượt mà hơn
+  const sliderSettings = {
+    arrows: true,
+    autoplay: true,
+    autoplaySpeed: 4000, // Chậm hơn để user đọc
+    pauseOnHover: true, // Dừng khi hover
+    dots: true,
+    infinite: true,
+    speed: 800, // Chậm, mượt
+    slidesToShow: 4,
+    slidesToScroll: 1,
+    easing: "ease-in-out",
+    adaptiveHeight: true,
+    prevArrow: (
+      <motion.div
+        className="slick-prev"
+        whileHover={{ scale: 1.1, background: "rgba(0,0,0,0.7)" }}
+        whileTap={{ scale: 0.95 }}
+        style={{ 
+          background: "rgba(0,0,0,0.5)", 
+          borderRadius: "50%", 
+          width: 48, 
+          height: 48, 
+          zIndex: 1,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
+          cursor: "pointer"
         }}
       >
-        <Text style={{ color: "#fff" }}>SportStore © 2025 - Cửa hàng dụng cụ thể thao uy tín</Text>
-        <br />
-        <Text style={{ color: "#fff" }}>Liên hệ: support@sportstore.com | Hotline: 0123 456 789</Text>
+        <LeftOutlined style={{ color: "white", fontSize: 18 }} />
+      </motion.div>
+    ),
+    nextArrow: (
+      <motion.div
+        className="slick-next"
+        whileHover={{ scale: 1.1, background: "rgba(0,0,0,0.7)" }}
+        whileTap={{ scale: 0.95 }}
+        style={{ 
+          background: "rgba(0,0,0,0.5)", 
+          borderRadius: "50%", 
+          width: 48, 
+          height: 48, 
+          zIndex: 1,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
+          cursor: "pointer"
+        }}
+      >
+        <RightOutlined style={{ color: "white", fontSize: 18 }} />
+      </motion.div>
+    ),
+    responsive: [
+      { breakpoint: 1400, settings: { slidesToShow: 4 } },
+      { breakpoint: 1200, settings: { slidesToShow: 3 } },
+      { breakpoint: 992, settings: { slidesToShow: 2, arrows: false } },
+      { breakpoint: 768, settings: { slidesToShow: 1, arrows: false, dots: true } },
+      { breakpoint: 576, settings: { slidesToShow: 1, arrows: false, dots: true } },
+    ],
+  };
+
+  const onNewsletterFinish = (values) => {
+    if (!values.email || !/\S+@\S+\.\S+/.test(values.email)) {
+      message.error("Email không hợp lệ!");
+      return;
+    }
+    message.success("Đăng ký thành công! Chúng tôi sẽ gửi ưu đãi sớm.");
+    setEmail("");
+    form.resetFields();
+  };
+
+  if (loading && products.length === 0)
+    return (
+      <div className="flex-center" style={{ height: "60vh" }}>
+        <Spin size="large" tip="Đang tải..." />
       </div>
+    );
+
+  return (
+    <div className="homepage" style={{ background: "linear-gradient(to bottom, #f0f8ff, #ffffff)", minHeight: "100vh" }}>
+      {/* 🌟 Carousel - Giữ nguyên */}
+      <motion.section
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.8 }}
+      >
+        <Carousel autoplay style={{ height: "40vh" }}>
+          {[
+            {
+              img: "https://images.unsplash.com/photo-1552673597-e3e3529a8940",
+              title: "Bùng nổ cùng thể thao!",
+              sub: "Khám phá bộ sưu tập mới nhất mùa hè 2025",
+            },
+            {
+              img: "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f",
+              title: "Giày & Trang phục thể thao",
+              sub: "Tăng tốc cùng phong cách của bạn",
+            },
+            {
+              img: "https://images.unsplash.com/photo-1508609349937-5ec4ae374ebf",
+              title: "Năng lượng trong từng chuyển động",
+              sub: "Ưu đãi lên đến 30% cho khách hàng mới",
+            },
+          ].map((slide, i) => (
+            <div key={i}>
+              <div
+                style={{
+                  height: "40vh",
+                  backgroundImage: `linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url(${slide.img})`,
+                  backgroundSize: "cover",
+                  backgroundPosition: "center",
+                  position: "relative",
+                  borderRadius: "0 0 16px 16px",
+                }}
+              >
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    textAlign: "center",
+                    padding: "0 20px",
+                  }}
+                >
+                  <motion.div
+                    initial={{ scale: 0.9, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ delay: i * 0.2 }}
+                  >
+                    <Title level={2} style={{ color: "white", textShadow: "0 2px 4px rgba(0,0,0,0.5)" }}>
+                      {slide.title}
+                    </Title>
+                    <Paragraph style={{ color: "#f0f0f0", fontSize: "16px" }}>{slide.sub}</Paragraph>
+                    <Button
+                      type="primary"
+                      size="large"
+                      onClick={() => navigate("/products")}
+                      style={{ background: "linear-gradient(45deg, #1677ff, #40a9ff)", border: "none" }}
+                    >
+                      Khám phá ngay <RightOutlined />
+                    </Button>
+                  </motion.div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </Carousel>
+      </motion.section>
+
+      {/* 🏷️ Categories - Giữ nguyên */}
+      <motion.section
+        initial="hidden"
+        whileInView="visible"
+        viewport={{ once: true, amount: 0.3 }}
+        style={{ padding: "60px 40px" }}
+        variants={{
+          hidden: { opacity: 0 },
+          visible: {
+            opacity: 1,
+            transition: {
+              staggerChildren: 0.1,
+            },
+          },
+        }}
+      >
+        <Title level={2} style={{ textAlign: "center", marginBottom: 40, color: "#1677ff" }}>
+          Danh Mục Nổi Bật
+        </Title>
+        <Row gutter={[24, 24]} justify="center">
+          {categories.map((cat, i) => (
+            <Col key={cat.key} xs={12} sm={8} md={6} lg={4}>
+              <motion.div
+                variants={{
+                  hidden: { y: 20, opacity: 0 },
+                  visible: { y: 0, opacity: 1 },
+                }}
+                whileHover={{ y: -10, scale: 1.05 }}
+                transition={{ type: "spring", stiffness: 400 }}
+              >
+                <Card
+                  hoverable
+                  style={{
+                    textAlign: "center",
+                    borderRadius: "16px",
+                    border: "1px solid #e6f7ff",
+                    background: "linear-gradient(145deg, #ffffff, #f0f8ff)",
+                    boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
+                  }}
+                  onClick={() => navigate(`/products?category=${cat.key}`)}
+                >
+                  <div style={{ fontSize: "3.5rem", marginBottom: 16, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.1))" }}>
+                    {cat.icon}
+                  </div>
+                  <Title level={4} style={{ margin: "0 0 8px" }}>{cat.name}</Title>
+                  <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: "14px" }}>
+                    {cat.desc}
+                  </Paragraph>
+                </Card>
+              </motion.div>
+            </Col>
+          ))}
+        </Row>
+      </motion.section>
+
+      {/* 🔥 Featured Products - Slider Gợi Ý */}
+      <motion.section
+        initial={{ opacity: 0 }}
+        whileInView={{ opacity: 1 }}
+        transition={{ duration: 0.6 }}
+        style={{ padding: "60px 40px", background: "linear-gradient(to bottom, #fafafa, #f5f5f5)" }}
+      >
+        <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
+          <Title level={2} style={{ color: "#d32f2f" }}>Gợi Ý Cho Bạn</Title>
+          <Button type="link" onClick={() => navigate("/products")} style={{ color: "#1677ff" }}>
+            Xem tất cả <RightOutlined />
+          </Button>
+        </Row>
+        <AnimatePresence>
+          {featured.length > 0 ? (
+            <Slider {...sliderSettings}>
+              {featured.map((p, idx) => (
+                <motion.div 
+                  key={p.id} 
+                  style={{ padding: "0 12px" }}
+                  initial={{ opacity: 0, x: 50 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -50 }}
+                  transition={{ duration: 0.5, delay: idx * 0.1 }}
+                >
+                  <ProductCard product={p} onQuickView={setQuickView} navigate={navigate} />
+                </motion.div>
+              ))}
+            </Slider>
+          ) : (
+            <Empty description="Chưa có gợi ý" />
+          )}
+        </AnimatePresence>
+
+        {/* 📦 All Products - Chuyển sang Slider, với stagger animation */}
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.8 }}
+          style={{ marginTop: "60px" }}
+        >
+          <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
+            <Title level={2} style={{ color: "#1677ff" }}>Tất Cả Sản Phẩm</Title>
+            <Button type="link" onClick={() => navigate("/products")} style={{ color: "#d32f2f" }}>
+              Xem thêm <RightOutlined />
+            </Button>
+          </Row>
+          {products.length > 0 ? (
+            <Slider {...{ ...sliderSettings, autoplaySpeed: 5000, speed: 1000 }}>
+              {products.map((product, idx) => (
+                <motion.div 
+                  key={product.id} 
+                  style={{ padding: "0 12px" }}
+                  initial={{ opacity: 0, x: 50 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -50 }}
+                  transition={{ duration: 0.6, delay: idx * 0.05 }}
+                >
+                  <ProductCard product={product} onQuickView={setQuickView} navigate={navigate} />
+                </motion.div>
+              ))}
+            </Slider>
+          ) : !loading ? (
+            <Empty description="Chưa có sản phẩm" />
+          ) : (
+            <motion.div 
+              className="flex-center" 
+              style={{ height: "300px" }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.5 }}
+            >
+              <Spin size="large" tip="Đang tải sản phẩm..." />
+            </motion.div>
+          )}
+        </motion.div>
+      </motion.section>
+
+      {/* 📨 Newsletter - Giữ nguyên */}
+      <motion.section
+        initial={{ opacity: 0 }}
+        whileInView={{ opacity: 1 }}
+        transition={{ duration: 0.6 }}
+        style={{
+          padding: "60px 40px",
+          textAlign: "center",
+          background: "linear-gradient(135deg, #f0f5ff, #e6f3ff)",
+        }}
+      >
+        <Title level={3} style={{ color: "#1677ff", marginBottom: 16 }}>
+          Nhận Tin Khuyến Mãi
+        </Title>
+        <Paragraph style={{ color: "#666", marginBottom: 24 }}>
+          Đăng ký để không bỏ lỡ những ưu đãi độc quyền và sản phẩm mới nhất.
+        </Paragraph>
+        <Form
+          form={form}
+          layout="inline"
+          onFinish={onNewsletterFinish}
+          style={{ justifyContent: "center", maxWidth: "500px", margin: "0 auto" }}
+        >
+          <Form.Item name="email" rules={[{ type: "email", message: "Email không hợp lệ!" }]}>
+            <Input
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              prefix={<MailOutlined />}
+              placeholder="Nhập email của bạn"
+              style={{ width: 300 }}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" style={{ background: "#1677ff" }}>
+            Gửi <RightOutlined />
+          </Button>
+        </Form>
+      </motion.section>
+
+      {/* 👀 Quick View Modal - Giữ nguyên */}
+      <Modal
+        title={
+          <Space>
+            <Text strong style={{ fontSize: "18px" }}>{quickView?.name}</Text>
+            <Rate disabled defaultValue={quickView?.rating || 4.5} style={{ marginLeft: 8 }} />
+          </Space>
+        }
+        open={!!quickView}
+        onCancel={() => setQuickView(null)}
+        footer={[
+          <Button key="close" onClick={() => setQuickView(null)}>
+            Đóng
+          </Button>,
+          <Button
+            key="buy"
+            type="primary"
+            onClick={() => navigate(`/products/${quickView?.id}`)}
+            style={{ background: "#d32f2f" }}
+          >
+            Mua Ngay <ShoppingCartOutlined />
+          </Button>,
+        ]}
+        width={700}
+        style={{ top: 20 }}
+      >
+        <AnimatePresence>
+          {quickView && (
+            <motion.div
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+            >
+              <Row gutter={24}>
+                <Col span={12}>
+                  <Image
+                    src={quickView.images?.[0]?.imageUrl || "https://via.placeholder.com/300"}
+                    alt={quickView.name}
+                    preview={false}
+                    style={{ borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
+                  />
+                </Col>
+                <Col span={12}>
+                  <Text strong style={{ fontSize: "24px", color: "#d32f2f", display: "block", marginBottom: 8 }}>
+                    {quickView.price?.toLocaleString()} đ
+                  </Text>
+                  <Paragraph style={{ color: "#666", lineHeight: 1.6 }}>
+                    {quickView.description || "Mô tả đang được cập nhật..."}
+                  </Paragraph>
+                  <Space style={{ marginTop: 16 }}>
+                    <Button icon={<HeartOutlined />} size="small">Yêu thích</Button>
+                    <Button icon={<ShoppingCartOutlined />} size="small" type="primary">Thêm giỏ</Button>
+                  </Space>
+                </Col>
+              </Row>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </Modal>
+
+      <style jsx>{`
+        .flex-center { 
+          display: flex; 
+          justify-content: center; 
+          align-items: center; 
+          width: 100%; 
+        }
+        .product-image-wrapper { 
+          position: relative; 
+          overflow: hidden; 
+          height: 220px;
+        }
+        .quick-actions { 
+          position: absolute; 
+          top: 12px; 
+          left: 12px; 
+          display: flex; 
+          z-index: 2; 
+        }
+        .hot-badge .ant-badge-count { 
+          background: transparent !important; 
+          box-shadow: none;
+        }
+        .slick-prev, .slick-next { 
+          position: absolute; 
+          top: 50%; 
+          transform: translateY(-50%); 
+          z-index: 10; 
+        }
+        .slick-prev { left: -25px; }
+        .slick-next { right: -25px; }
+        .slick-dots {
+          bottom: -40px;
+        }
+        .slick-dots li button:before {
+          font-size: 12px;
+          color: #d9d9d9;
+          opacity: 1;
+        }
+        .slick-dots li.slick-active button:before {
+          color: #1677ff;
+        }
+        .slick-dots li {
+          margin: 0 4px;
+        }
+        @media (max-width: 768px) { 
+          .slick-prev, .slick-next { display: none !important; }
+          .slick-dots { bottom: -30px; }
+        }
+        /* Smooth scroll cho toàn page */
+        .homepage {
+          scroll-behavior: smooth;
+        }
+      `}</style>
     </div>
   );
 };

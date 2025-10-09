@@ -1,8 +1,8 @@
-// src/pages/PaymentPage.jsx
+// src/pages/PaymentPage.jsx - Updated with 5-minute timeout logic: auto-cancel order and show failure message.
 import React, { useState, useEffect } from 'react';
 import { Card, Row, Col, Button, Spin, Alert, Typography, Image, Divider, Progress, Tag, message, Space } from 'antd';
 import { useParams, useNavigate } from 'react-router-dom';
-import { QrcodeOutlined, BankOutlined, UserOutlined, PhoneOutlined, EnvironmentOutlined,HomeOutlined, ClockCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { QrcodeOutlined, BankOutlined, UserOutlined, PhoneOutlined, EnvironmentOutlined,HomeOutlined, ClockCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import orderService from '../api/orderService';
 
 const { Title, Paragraph, Text } = Typography;
@@ -14,22 +14,31 @@ const PaymentPage = () => {
   const [checkoutData, setCheckoutData] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState('PENDING');
   const [pollingInterval, setPollingInterval] = useState(null);
+  const [timerInterval, setTimerInterval] = useState(null);
   const [timeElapsed, setTimeElapsed] = useState(0);
   const [notified, setNotified] = useState(false);
+  const [isTimedOut, setIsTimedOut] = useState(false);
 
   useEffect(() => {
     fetchCheckoutDetails();
-    const interval = setInterval(checkPaymentStatus, 5000); // Poll mỗi 5s
-    setPollingInterval(interval);
+    const pollInterval = setInterval(checkPaymentStatus, 5000); // Poll mỗi 5s
+    setPollingInterval(pollInterval);
 
-    // Timer cho thời gian chờ
+    // Timer cho thời gian chờ - tăng mỗi 5s
     const timer = setInterval(() => {
-      setTimeElapsed((prev) => prev + 5);
+      setTimeElapsed((prev) => {
+        const newTime = prev + 5;
+        if (newTime >= 300 && !isTimedOut) { // 5 phút = 300 giây
+          handleTimeout();
+        }
+        return newTime;
+      });
     }, 5000);
+    setTimerInterval(timer);
 
     return () => {
       if (pollingInterval) clearInterval(pollingInterval);
-      if (timer) clearInterval(timer);
+      if (timerInterval) clearInterval(timerInterval);
     };
   }, [orderId]);
 
@@ -49,23 +58,43 @@ const PaymentPage = () => {
   };
 
   const checkPaymentStatus = async () => {
-  try {
-    const response = await orderService.checkPaymentStatus(orderId);
-    const status = response.paymentStatus;
-    setPaymentStatus(status);
+    try {
+      const response = await orderService.checkPaymentStatus(orderId);
+      const status = response.paymentStatus;
+      setPaymentStatus(status);
 
-    if (status === 'PAID') {
-      if (!notified) {
-        message.success('Thanh toán thành công! Đơn hàng đang được xử lý.');
-        setNotified(true); // ✅ Đánh dấu đã báo
-        clearInterval(pollingInterval);
-        setTimeout(() => navigate(`/order-confirmation/${orderId}`), 2000);
+      if (status === 'PAID') {
+        if (!notified) {
+          message.success('Thanh toán thành công! Đơn hàng đang được xử lý.');
+          setNotified(true); // ✅ Đánh dấu đã báo
+          clearInterval(pollingInterval);
+          clearInterval(timerInterval);
+          setTimeout(() => navigate(`/order-confirmation/${orderId}`), 2000);
+        }
       }
+    } catch (error) {
+      console.error('Error checking payment status:', error);
     }
-  } catch (error) {
-    console.error('Error checking payment status:', error);
-  }
-};
+  };
+
+  const handleTimeout = async () => {
+    try {
+      setIsTimedOut(true);
+      setNotified(true);
+      clearInterval(pollingInterval);
+      clearInterval(timerInterval);
+      message.error('Thời gian chờ thanh toán đã hết hạn (5 phút). Đơn hàng đã bị hủy tự động.');
+      
+      // Gọi API hủy order
+      await orderService.cancelOrder(orderId);
+      
+      setTimeout(() => navigate('/my-orders'), 2000);
+    } catch (error) {
+      console.error('Error canceling order on timeout:', error);
+      message.error('Đã hết thời gian chờ. Vui lòng kiểm tra đơn hàng.');
+      setTimeout(() => navigate('/my-orders'), 2000);
+    }
+  };
 
   if (loading) {
     return (
@@ -92,9 +121,10 @@ const PaymentPage = () => {
   }
 
   const isPaid = paymentStatus === 'PAID';
-  const statusColor = isPaid ? 'green' : 'blue';
-  const statusIcon = isPaid ? <CheckCircleOutlined /> : <ClockCircleOutlined />;
-  const statusText = isPaid ? 'Đã thanh toán' : `Đang chờ thanh toán (${(timeElapsed / 60).toFixed(0)} phút)`;
+  const isTimeout = isTimedOut || timeElapsed >= 300;
+  const statusColor = isPaid ? 'green' : (isTimeout ? 'red' : 'blue');
+  const statusIcon = isPaid ? <CheckCircleOutlined /> : (isTimeout ? <CloseCircleOutlined /> : <ClockCircleOutlined />);
+  const statusText = isPaid ? 'Đã thanh toán' : (isTimeout ? 'Đã hết thời gian - Hủy đơn' : `Đang chờ thanh toán (${(timeElapsed / 60).toFixed(0)} phút)`);
 
   return (
     <div style={{ padding: '24px', backgroundColor: '#f5f5f5', minHeight: '100vh' }}>
@@ -172,28 +202,34 @@ const PaymentPage = () => {
                   <Title level={4} style={{ color: statusColor, margin: 0 }}>{statusText}</Title>
                   
                   <Progress 
-                    percent={isPaid ? 100 : (timeElapsed / 300 * 100)} // 5 phút timeout giả định
-                    status={isPaid ? 'success' : 'active'}
-                    strokeColor={isPaid ? '#52c41a' : '#1890ff'}
+                    percent={isPaid ? 100 : (isTimeout ? 0 : (timeElapsed / 300 * 100))} // 5 phút timeout
+                    status={isPaid ? 'success' : (isTimeout ? 'exception' : 'active')}
+                    strokeColor={isPaid ? '#52c41a' : (isTimeout ? '#ff4d4f' : '#1890ff')}
                     style={{ margin: '16px 0' }}
                   />
 
                   <Tag color={statusColor} style={{ fontSize: '16px', padding: '8px 16px' }}>
-                    {isPaid ? 'Hoàn tất' : 'Đang xử lý'}
+                    {isPaid ? 'Hoàn tất' : (isTimeout ? 'Thất bại' : 'Đang xử lý')}
                   </Tag>
 
                   <Alert
                     message={
                       isPaid 
                         ? 'Thanh toán thành công!' 
-                        : 'Hướng dẫn thanh toán'
+                        : (isTimeout 
+                            ? 'Thời gian chờ hết hạn!' 
+                            : 'Hướng dẫn thanh toán'
+                          )
                     }
                     description={
                       isPaid 
                         ? 'Đơn hàng của bạn đang được xử lý. Chúng tôi sẽ cập nhật trạng thái sớm.'
-                        : 'Vui lòng chuyển khoản theo thông tin trên. Hệ thống sẽ tự động xác nhận sau 1-2 phút.'
+                        : (isTimeout
+                            ? 'Đơn hàng đã bị hủy tự động do không thanh toán trong 5 phút. Vui lòng đặt lại nếu cần.'
+                            : 'Vui lòng chuyển khoản theo thông tin trên. Hệ thống sẽ tự động xác nhận sau 1-2 phút.'
+                          )
                     }
-                    type={isPaid ? 'success' : 'info'}
+                    type={isPaid ? 'success' : (isTimeout ? 'error' : 'info')}
                     showIcon
                     style={{ marginTop: '16px' }}
                   />
@@ -201,15 +237,17 @@ const PaymentPage = () => {
                   <Divider />
 
                   <Space>
-                    <Button 
-                      type="primary" 
-                      onClick={checkPaymentStatus}
-                      loading={!isPaid}
-                      icon={<ClockCircleOutlined />}
-                      disabled={isPaid}
-                    >
-                      Kiểm tra ngay
-                    </Button>
+                    {!isPaid && !isTimeout && (
+                      <Button 
+                        type="primary" 
+                        onClick={checkPaymentStatus}
+                        loading={!isPaid}
+                        icon={<ClockCircleOutlined />}
+                        disabled={isPaid || isTimeout}
+                      >
+                        Kiểm tra ngay
+                      </Button>
+                    )}
                     <Button onClick={() => navigate('/my-orders')} icon={<HomeOutlined />}>
                       Xem đơn hàng
                     </Button>

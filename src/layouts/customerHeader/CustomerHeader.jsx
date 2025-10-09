@@ -1,69 +1,119 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Input, Typography, Menu, Row, Col } from 'antd';
-import { SearchOutlined } from '@ant-design/icons';
+import { Layout, Input, Typography, Menu, Row, Col, Button, Drawer } from 'antd';
+import { SearchOutlined, MenuOutlined, HomeOutlined, ShopOutlined, InfoCircleOutlined, PhoneOutlined, UserOutlined, ShoppingCartOutlined } from '@ant-design/icons';
 import '../customerHeader/CustomerHeader.css';
 import UserMenu from './UserMenu';
 import CartIcon from './CartIcon';
-import productService from '../../api/productService'; // Thêm productService để gọi API
+import productService from '../../api/productService'; // Giữ nguyên nếu cần
 
+const { Header } = Layout;
 const { Title } = Typography;
 
 const CustomerHeader = () => {
   const navigate = useNavigate();
+  const [searchValue, setSearchValue] = useState('');
+  const [drawerVisible, setDrawerVisible] = useState(false);
 
   const handleSearch = (value) => {
-    // Điều hướng đến trang sản phẩm với query param search
+    setSearchValue(value);
     navigate(`/products${value ? `?search=${value}` : ''}`);
   };
 
+  const handleMenuClick = (e) => {
+    navigate(e.key);
+    setDrawerVisible(false); // Đóng drawer trên mobile
+  };
+
+  const menuItems = [
+    { key: '/', icon: <HomeOutlined />, label: 'Trang Chủ' },
+    { key: '/products', icon: <ShopOutlined />, label: 'Sản Phẩm' },
+    { key: '/about', icon: <InfoCircleOutlined />, label: 'Giới Thiệu' },
+    { key: '/contact', icon: <PhoneOutlined />, label: 'Liên Hệ' },
+  ];
+
   return (
-    <div className="customer-header">
-      <Row align="middle" justify="space-between" gutter={[16, 0]}>
-        <Col>
-          <div className="header-left">
-            <img 
-              src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT00OgISSETWnUn8tv8ylD2_Uz0jKGgR31VrQ&s" 
-              alt="logo" 
-              className="header-logo" 
+    <>
+      <Header className="customer-header">
+        <Row align="middle" justify="space-between" gutter={[16, 0]}>
+          {/* Left: Logo + Title + Search */}
+          <Col xs={24} sm={12} md={8}>
+            <div className="header-left">
+              <Link to="/" className="logo-container">
+                <img 
+                  src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT00OgISSETWnUn8tv8ylD2_Uz0jKGgR31VrQ&s" 
+                  alt="logo" 
+                  className="header-logo" 
+                />
+                <Title level={4} className="header-title">Hồng Phúc Sport</Title>
+              </Link>
+              <div className="search-container">
+                <Input
+                  className="header-search"
+                  placeholder="Tìm kiếm sản phẩm..."
+                  prefix={<SearchOutlined />}
+                  value={searchValue}
+                  onChange={(e) => setSearchValue(e.target.value)}
+                  onPressEnter={() => handleSearch(searchValue)}
+                  allowClear
+                  suffix={
+                    <Button 
+                      type="primary" 
+                      size="small" 
+                      icon={<SearchOutlined />} 
+                      onClick={() => handleSearch(searchValue)}
+                      className="search-btn"
+                    />
+                  }
+                />
+              </div>
+            </div>
+          </Col>
+
+          {/* Center: Menu (Desktop) */}
+          <Col xs={0} sm={0} md={8} className="menu-col">
+            <Menu 
+              mode="horizontal" 
+              className="header-menu"
+              items={menuItems}
+              onClick={handleMenuClick}
+              selectedKeys={[window.location.pathname]}
             />
-            <Title level={4} style={{ margin: 0, color: '#fff', display: 'inline-block', verticalAlign: 'middle' }}>
-              Hồng Phúc Sport
-            </Title>
-            <Input
-              className="header-search"
-              placeholder="Tìm kiếm sản phẩm..."
-              prefix={<SearchOutlined />}
-              onPressEnter={(e) => handleSearch(e.target.value)}
-              onChange={(e) => e.target.value === '' && handleSearch('')} // Xóa tìm kiếm khi input rỗng
-              allowClear
-            />
-          </div>
-        </Col>
-        <Col>
-          <Menu mode="horizontal" style={{ background: 'transparent', border: 'none', color: '#fff' }}>
-            <Menu.Item key="home" style={{ color: '#fff' }}>
-              <Link to="/" style={{ color: '#fff' }}>Trang Chủ</Link>
-            </Menu.Item>
-            <Menu.Item key="products" style={{ color: '#fff' }}>
-              <Link to="/products" style={{ color: '#fff' }}>Sản Phẩm</Link>
-            </Menu.Item>
-            <Menu.Item key="about" style={{ color: '#fff' }}>
-              <Link to="/about" style={{ color: '#fff' }}>Giới Thiệu</Link>
-            </Menu.Item>
-            <Menu.Item key="contact" style={{ color: '#fff' }}>
-              <Link to="/contact" style={{ color: '#fff' }}>Liên Hệ</Link>
-            </Menu.Item>
-          </Menu>
-        </Col>
-        <Col>
-          <div className="header-right">
-            <UserMenu />
-            <CartIcon />
-          </div>
-        </Col>
-      </Row>
-    </div>
+          </Col>
+
+          {/* Right: User + Cart + Mobile Menu Toggle */}
+          <Col xs={24} sm={12} md={8} className="header-right-col">
+            <div className="header-right">
+              <UserMenu />
+              <CartIcon />
+              <Button 
+                type="text" 
+                icon={<MenuOutlined />} 
+                onClick={() => setDrawerVisible(true)}
+                className="mobile-menu-btn"
+                style={{ display: 'none' }} // Ẩn trên desktop
+              />
+            </div>
+          </Col>
+        </Row>
+      </Header>
+
+      {/* Mobile Drawer Menu */}
+      <Drawer 
+        title="Menu" 
+        placement="right" 
+        onClose={() => setDrawerVisible(false)} 
+        visible={drawerVisible}
+        className="mobile-drawer"
+      >
+        <Menu 
+          mode="inline" 
+          items={menuItems} 
+          onClick={handleMenuClick}
+          selectedKeys={[window.location.pathname]}
+        />
+      </Drawer>
+    </>
   );
 };
 

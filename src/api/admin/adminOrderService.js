@@ -131,6 +131,16 @@ const adminOrderService = {
     }
   },
 
+  getUniqueUserEmails: async () => {
+  try {
+    const res = await api.get('/api/orders/unique-emails');
+    return res.data; // Trả về list [{value, label}]
+  } catch (err) {
+    message.error(err.response?.data?.message || 'Không thể lấy danh sách email');
+    throw err;
+  }
+},
+
   // ================== ORDER STATS ==================
 
   // Tỷ lệ đơn hàng theo trạng thái
@@ -140,6 +150,16 @@ const adminOrderService = {
       return res.data;
     } catch (err) {
       message.error(err.response?.data?.message || "Không thể lấy tỷ lệ trạng thái đơn hàng");
+      throw err;
+    }
+  },
+
+  getPossibleStatuses: async (orderId) => {
+    try {
+      const res = await api.get(`/api/orders/admin/${orderId}/possible-statuses`);
+      return res.data; // List of possible OrderStatus strings
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể tải trạng thái hợp lệ');
       throw err;
     }
   },

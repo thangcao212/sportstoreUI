@@ -438,19 +438,25 @@ const AdminProductListPage = () => {
     listType: 'picture-card',
     fileList,
     onChange: ({ fileList: newFileList }) => setFileList(newFileList),
-    beforeUpload: (file) => {
-      const isJpgOrPng = file.type === 'image/jpeg' || file.type === 'image/png';
-      const isLt2M = file.size / 1024 / 1024 < 2;
-      if (!isJpgOrPng) {
-        message.error('Chỉ cho phép tải lên file JPG hoặc PNG!');
-        return Upload.LIST_IGNORE;
-      }
-      if (!isLt2M) {
-        message.error('Ảnh phải nhỏ hơn 2MB!');
-        return Upload.LIST_IGNORE;
-      }
-      return false;
-    },
+   beforeUpload: (file) => {
+  const isValidType =
+    file.type === 'image/jpeg' ||
+    file.type === 'image/png' ||
+    file.type === 'image/webp'; // ✅ Cho phép WebP
+
+  const isLt2M = file.size / 1024 / 1024 < 2;
+
+  if (!isValidType) {
+    message.error('Chỉ cho phép tải lên file JPG, PNG hoặc WEBP!');
+    return Upload.LIST_IGNORE;
+  }
+  if (!isLt2M) {
+    message.error('Ảnh phải nhỏ hơn 2MB!');
+    return Upload.LIST_IGNORE;
+  }
+  return false;
+},
+
     onRemove: handleDeleteImage,
     multiple: true,
     maxCount: 8,

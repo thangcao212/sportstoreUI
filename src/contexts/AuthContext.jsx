@@ -1,6 +1,6 @@
-
 // src/contexts/AuthContext.jsx
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom'; // Thêm để handle redirect trong provider
 import { UserRole } from '../enum/UserRole'; // Import Enum UserRole
 
 // Tạo Context
@@ -20,6 +20,8 @@ export const AuthProvider = ({ children }) => {
   // Thêm state để lưu đường dẫn dự định
   const [intendedPath, setIntendedPath] = useState(null);
 
+  const navigate = useNavigate(); // Thêm để redirect tự động sau load
+
   // Effect để tải trạng thái từ localStorage khi ứng dụng khởi động
   useEffect(() => {
     console.log("AuthContext useEffect: Attempting to load auth state from localStorage...");
@@ -36,7 +38,12 @@ export const AuthProvider = ({ children }) => {
         setUser(parsedUser);
         setRole(storedRole);
         setIsAuthenticated(true);
-        setIntendedPath(storedIntendedPath); // Khôi phục intendedPath
+        if (storedIntendedPath) {
+          setIntendedPath(storedIntendedPath);
+          // Tùy chọn: Redirect ngay nếu có intendedPath (nhưng chỉ nếu không phải protected route đang load)
+          // navigate(storedIntendedPath, { replace: true });
+          localStorage.removeItem('intendedPath'); // Xóa ngay để tránh loop
+        }
         console.log("AuthContext useEffect: Successfully loaded auth state from localStorage.");
       } catch (e) {
         console.error("AuthContext useEffect: Failed to parse user from localStorage", e);
@@ -55,11 +62,11 @@ export const AuthProvider = ({ children }) => {
     }
     setIsAuthLoading(false);
     console.log("AuthContext useEffect: Set isAuthLoading to false.");
-  }, []);
+  }, [navigate]); // Thêm navigate dependency nếu dùng
 
-  // Hàm đăng nhập
+  // Hàm đăng nhập - cải thiện clear intendedPath và log
   const login = (newToken, userData, userRole, navigate) => {
-    console.log("AuthContext: login called.");
+    console.log("AuthContext: login called with role:", userRole);
     setToken(newToken);
     setUser(userData);
     setRole(userRole);
@@ -74,11 +81,13 @@ export const AuthProvider = ({ children }) => {
 
     // Chuyển hướng về intendedPath (nếu có) hoặc trang mặc định
     if (intendedPath) {
+      console.log("AuthContext: Redirecting to intendedPath:", intendedPath);
       localStorage.removeItem('intendedPath'); // Xóa sau khi sử dụng
-      navigate(intendedPath); // Chuyển hướng về trang trước đó
-      setIntendedPath(null);
+      setIntendedPath(null); // Clear state
+      navigate(intendedPath, { replace: true }); // replace để tránh back history
     } else {
-      navigate('/'); // Trang mặc định nếu không có intendedPath
+      console.log("AuthContext: No intendedPath, redirecting to home '/'");
+      navigate('/', { replace: true });
     }
   };
 

@@ -22,6 +22,7 @@ import {
   Divider,
   Tooltip,
   Alert,
+  Steps,
 } from "antd";
 import {
   EyeOutlined,
@@ -34,6 +35,12 @@ import {
   CreditCardOutlined,
   CalendarOutlined,
   CheckCircleOutlined,
+  ClockCircleOutlined, // NEW: Icon for waiting
+  LoadingOutlined, // NEW: Icon for processing
+  TruckOutlined, // NEW: Icon for shipped
+  HomeOutlined, // NEW: Icon for delivered
+  CheckOutlined, // NEW: Icon for completed
+  CloseCircleOutlined, // NEW: Icon for canceled
 } from "@ant-design/icons";
 import adminOrderService from "../../api/admin/adminOrderService";
 import dayjs from "dayjs";
@@ -43,6 +50,7 @@ const { Option } = Select;
 const { RangePicker } = DatePicker;
 const { Title, Text } = Typography;
 const { Panel } = Collapse;
+const { Step } = Steps;
 
 const AdminOrderListPage = () => {
   const [orders, setOrders] = useState([]);
@@ -63,8 +71,10 @@ const AdminOrderListPage = () => {
   const [provinces, setProvinces] = useState([]);
   const [districts, setDistricts] = useState([]);
   const [wards, setWards] = useState([]);
+  const [emails, setEmails] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadingProvinces, setLoadingProvinces] = useState(false);
+  const [loadingEmails, setLoadingEmails] = useState(false);
   const [isAdvancedSearchVisible, setIsAdvancedSearchVisible] = useState(false);
 
   // Error states for inline display
@@ -72,6 +82,10 @@ const AdminOrderListPage = () => {
   const [trackingError, setTrackingError] = useState("");
   const [processingError, setProcessingError] = useState("");
   const [codPaymentError, setCodPaymentError] = useState("");
+
+  // Status steps and possibles
+  const [statusSteps, setStatusSteps] = useState([]);
+  const [possibleStatuses, setPossibleStatuses] = useState([]);
 
   // Order status mapping to Vietnamese
   const orderStatusMap = {
@@ -82,6 +96,72 @@ const AdminOrderListPage = () => {
     DELIVERED: "Đã giao hàng",
     CANCELED: "Đã hủy",
     COMPLETED: "Hoàn thành",
+  };
+
+  // UPDATED: Icon mapping for steps with proposed icons
+  const statusIconMap = {
+    PENDING: <ClockCircleOutlined />,
+    WAITING_FOR_PAYMENT: <CreditCardOutlined />,
+    PROCESSING: <LoadingOutlined spin />,
+    SHIPPED: <TruckOutlined />,
+    DELIVERED: <HomeOutlined />,
+    COMPLETED: <CheckCircleOutlined />,
+    CANCELED: <CloseCircleOutlined />,
+  };
+
+  // Get steps based on payment method - OPTIMIZED: Add icons and descriptions
+  const getStatusSteps = (paymentMethod, currentStatus) => {
+    const steps = [];
+    if (paymentMethod === "COD") {
+      steps.push({ 
+        title: orderStatusMap.PENDING, 
+        icon: statusIconMap.PENDING,
+        description: "Đơn hàng mới tạo, chờ admin xác nhận." 
+      });
+      steps.push({ 
+        title: orderStatusMap.PROCESSING, 
+        icon: statusIconMap.PROCESSING,
+        description: "Chuẩn bị và xử lý hàng hóa." 
+      });
+    } else if (paymentMethod === "SEPAY") {
+      steps.push({ 
+        title: orderStatusMap.WAITING_FOR_PAYMENT, 
+        icon: statusIconMap.WAITING_FOR_PAYMENT,
+        description: "Chờ khách thanh toán qua chuyển khoản." 
+      });
+      steps.push({ 
+        title: orderStatusMap.PROCESSING, 
+        icon: statusIconMap.PROCESSING,
+        description: "Xử lý sau khi nhận thanh toán." 
+      });
+    }
+    // Common steps with icons and descriptions
+    steps.push(
+      { 
+        title: orderStatusMap.SHIPPED, 
+        icon: statusIconMap.SHIPPED,
+        description: "Hàng đã giao cho đơn vị vận chuyển." 
+      },
+      { 
+        title: orderStatusMap.DELIVERED, 
+        icon: statusIconMap.DELIVERED,
+        description: "Hàng đã giao thành công đến khách." 
+      },
+      { 
+        title: orderStatusMap.COMPLETED, 
+        icon: statusIconMap.COMPLETED,
+        description: "Đơn hàng hoàn tất." 
+      }
+    );
+
+    // Find current step index
+    let currentIndex = steps.findIndex(step => {
+      const statusKey = Object.keys(orderStatusMap).find(key => orderStatusMap[key] === step.title);
+      return statusKey === currentStatus;
+    });
+    if (currentIndex === -1) currentIndex = 0; // Default to first if not found
+
+    return { steps, current: Math.max(0, currentIndex) };
   };
 
   // Payment status mapping to Vietnamese
@@ -98,18 +178,18 @@ const AdminOrderListPage = () => {
     SEPAY: "Chuyển khoản ngân hàng",
   };
 
-  // Status colors
+  // UPDATED: Status colors based on proposal (avoid harsh colors, slightly bolder for contrast on white bg)
   const getStatusColor = (status) => {
     const colors = {
-      PENDING: "blue",
-      WAITING_FOR_PAYMENT: "gold",
-      PROCESSING: "orange",
-      SHIPPED: "green",
-      DELIVERED: "cyan",
-      CANCELED: "red",
-      COMPLETED: "purple",
+      PENDING: "#faad14", // Soft orange-gold
+      WAITING_FOR_PAYMENT: "#13c2c2", // Teal-cyan, neutral
+      PROCESSING: "#1890ff", // AntD blue, professional
+      SHIPPED: "#722ed1", // Deep purple for intermediate
+      DELIVERED: "#52c41a", // Green for success/delivery
+      CANCELED: "#ff4d4f", // Soft red, not #ff0000
+      COMPLETED: "#52c41a", // Green for completion
     };
-    return colors[status] || "default";
+    return colors[status] || "#d9d9d9"; // Default soft gray
   };
 
   // Get Vietnamese status
@@ -123,6 +203,20 @@ const AdminOrderListPage = () => {
   // Get Vietnamese payment method
   const getVietnamesePaymentMethod = (method) => {
     return paymentMethodMap[method] || method;
+  };
+
+  // Map backend error to friendly message
+  const mapStatusError = (errorMsg) => {
+    if (errorMsg.includes("Không thể chuyển từ")) {
+      return errorMsg; // Already friendly Vietnamese
+    } else if (errorMsg.includes("Invalid transition")) {
+      return "Không thể chuyển sang trạng thái này. Vui lòng chọn trạng thái hợp lệ theo quy trình đơn hàng.";
+    } else if (errorMsg.includes("Invalid status")) {
+      return "Trạng thái không hợp lệ. Vui lòng chọn lại.";
+    } else if (errorMsg.includes("Không tìm thấy")) {
+      return "Không tìm thấy đơn hàng. Vui lòng thử lại.";
+    }
+    return "Có lỗi xảy ra khi cập nhật trạng thái. Vui lòng thử lại.";
   };
 
   // Fetch provinces
@@ -139,6 +233,23 @@ const AdminOrderListPage = () => {
       }
     };
     fetchProvinces();
+  }, []);
+
+  // Fetch unique emails
+  useEffect(() => {
+    const fetchEmails = async () => {
+      try {
+        setLoadingEmails(true);
+        const res = await adminOrderService.getUniqueUserEmails();
+        setEmails(res || []);
+      } catch (err) {
+        message.error("Không thể tải danh sách email: " + err.message);
+        setEmails([]);
+      } finally {
+        setLoadingEmails(false);
+      }
+    };
+    fetchEmails();
   }, []);
 
   // Handle province change
@@ -216,7 +327,6 @@ const AdminOrderListPage = () => {
         sort: `${sorter.field},${sorter.order === "ascend" ? "ASC" : "DESC"}`,
       }));
     } else {
-      // Clear sort if no sorter
       setSearchParams((prev) => {
         const newParams = { ...prev };
         delete newParams.sort;
@@ -225,9 +335,9 @@ const AdminOrderListPage = () => {
     }
   };
 
-  // Handle search - Updated cho email exact filter
+  // Handle search
   const handleSearch = (values) => {
-    const { dateRange, minTotalAmount, maxTotalAmount, provinceCode, districtCode, wardCode, search, email, status, paymentStatus, paymentMethod, ...rest } = values;
+    const { dateRange, minTotalAmount, maxTotalAmount, provinceCode, districtCode, wardCode, search, emails, status, paymentStatus, paymentMethod, ...rest } = values;
     const selectedProvince = provinces.find((p) => p.code === provinceCode);
     const selectedDistrict = districts.find((d) => d.code === districtCode);
     const selectedWard = wards.find((w) => w.code === wardCode);
@@ -246,16 +356,13 @@ const AdminOrderListPage = () => {
       return;
     }
 
-    // Trim và lowercase email cho exact match (nếu backend case-sensitive, adjust nếu cần)
-    const trimmedEmail = email ? email.trim().toLowerCase() : undefined;
-
     const newParams = {
       ...rest,
-      search: search ? search.trim() : undefined, // Chỉ tên, địa chỉ, SĐT (like)
-      email: trimmedEmail, // Exact filter cho email (backend join user.email = email)
-      status: status || undefined, // Array if multiple
-      paymentStatus: paymentStatus || undefined, // Array if multiple
-      paymentMethod: paymentMethod || undefined, // Array if multiple
+      search: search ? search.trim() : undefined,
+      emails: emails || undefined,
+      status: status || undefined,
+      paymentStatus: paymentStatus || undefined,
+      paymentMethod: paymentMethod || undefined,
       startDate: dateRange?.[0] ? dayjs(dateRange[0]).format("YYYY-MM-DDTHH:mm:ss") : undefined,
       endDate: dateRange?.[1] ? dayjs(dateRange[1]).format("YYYY-MM-DDTHH:mm:ss") : undefined,
       minTotalAmount: minTotalAmount || undefined,
@@ -291,7 +398,6 @@ const AdminOrderListPage = () => {
     try {
       const orderDetails = await adminOrderService.getOrderDetails(order.orderId);
       setSelectedOrder(orderDetails);
-      // Clear errors when opening modal
       setProcessingError("");
       setCodPaymentError("");
       setIsDetailModalVisible(true);
@@ -300,62 +406,79 @@ const AdminOrderListPage = () => {
     }
   };
 
-  // Update status - Updated to set inline error
+  // Fetch possible statuses
+  const fetchPossibleStatuses = useCallback(async (orderId, paymentMethod, currentStatus) => {
+    try {
+      const res = await adminOrderService.getPossibleStatuses(orderId);
+      setPossibleStatuses(res || []);
+      // Set steps based on payment method and current status
+      const { steps, current } = getStatusSteps(paymentMethod, currentStatus);
+      setStatusSteps(steps);
+      // Note: current is used in Steps component
+    } catch (err) {
+      console.error("Lỗi tải possible statuses:", err);
+      setPossibleStatuses([]);
+      setStatusSteps([]);
+    }
+  }, []);
+
+  // Update status
   const handleUpdateStatus = async (values) => {
     try {
       await adminOrderService.updateOrderStatus(selectedOrder.orderId, values.status);
       message.success("Cập nhật trạng thái thành công.");
       setIsStatusModalVisible(false);
-      setStatusError("");  // Clear error
+      setStatusError("");
       fetchOrders();
     } catch (err) {
-      const errorMsg = err.response?.data?.message || err.message || "Cập nhật trạng thái thất bại";
-      setStatusError(errorMsg);  // Set inline error
+      const backendMsg = err.response?.data?.message || err.message || "Cập nhật trạng thái thất bại";
+      const friendlyError = mapStatusError(backendMsg);
+      setStatusError(friendlyError);
       console.error("Status update error:", err);
     }
   };
 
-  // Update tracking - Updated to set inline error
+  // Update tracking
   const handleUpdateTracking = async (values) => {
     try {
       await adminOrderService.addTrackingNumber(selectedOrder.orderId, values.trackingNumber);
       message.success("Cập nhật số tracking thành công.");
       setIsTrackingModalVisible(false);
-      setTrackingError("");  // Clear error
+      setTrackingError("");
       fetchOrders();
     } catch (err) {
       const errorMsg = err.response?.data?.message || err.message || "Cập nhật số tracking thất bại";
-      setTrackingError(errorMsg);  // Set inline error
+      setTrackingError(errorMsg);
       console.error("Tracking update error:", err);
     }
   };
 
-  // Confirm processing (for COD) - Updated to set inline error
+  // Confirm processing (for COD)
   const handleConfirmProcessing = async () => {
     try {
       await adminOrderService.confirmProcessing(selectedOrder.orderId);
       message.success("Xác nhận xử lý đơn COD thành công.");
-      setProcessingError("");  // Clear error
+      setProcessingError("");
       setIsDetailModalVisible(false);
       fetchOrders();
     } catch (err) {
       const errorMsg = err.response?.data?.message || err.message || "Không thể xác nhận xử lý đơn COD";
-      setProcessingError(errorMsg);  // Set inline error in detail modal
+      setProcessingError(errorMsg);
       console.error("Confirm processing error:", err);
     }
   };
 
-  // Confirm COD payment - Updated to set inline error
+  // Confirm COD payment
   const handleConfirmCodPayment = async () => {
     try {
       await adminOrderService.confirmCodPayment(selectedOrder.orderId);
       message.success("Xác nhận thanh toán COD thành công.");
-      setCodPaymentError("");  // Clear error
+      setCodPaymentError("");
       setIsDetailModalVisible(false);
       fetchOrders();
     } catch (err) {
       const errorMsg = err.response?.data?.message || err.message || "Không thể xác nhận thanh toán COD";
-      setCodPaymentError(errorMsg);  // Set inline error in detail modal
+      setCodPaymentError(errorMsg);
       console.error("Confirm COD payment error:", err);
     }
   };
@@ -375,7 +498,7 @@ const AdminOrderListPage = () => {
     return dayjs(date).format("DD/MM/YYYY HH:mm");
   };
 
-  // Columns with Vietnamese status, sorting enabled, tooltip for address, compact actions
+  // Columns
   const columns = [
     {
       title: "Mã đơn hàng",
@@ -488,18 +611,30 @@ const AdminOrderListPage = () => {
   ];
 
   // Modals
-  const showStatusModal = (order) => {
+  const showStatusModal = async (order) => {
     setSelectedOrder(order);
     formStatus.setFieldsValue({ status: order.status });
-    setStatusError("");  // Clear error when opening
+    setStatusError("");
+    await fetchPossibleStatuses(order.orderId, order.paymentMethod, order.status);
     setIsStatusModalVisible(true);
   };
 
   const showTrackingModal = (order) => {
     setSelectedOrder(order);
     formTracking.setFieldsValue({ trackingNumber: order.trackingNumber || "" });
-    setTrackingError("");  // Clear error when opening
+    setTrackingError("");
     setIsTrackingModalVisible(true);
+  };
+
+  // Current step for Steps
+  const currentStep = statusSteps.length > 0 ? statusSteps.findIndex(step => {
+    const statusKey = Object.keys(orderStatusMap).find(key => orderStatusMap[key] === step.title);
+    return statusKey === selectedOrder?.status;
+  }) : 0;
+
+  // NEW: Get current status key for highlighting
+  const getCurrentStatusKey = () => {
+    return selectedOrder?.status || "PENDING";
   };
 
   return (
@@ -569,11 +704,17 @@ const AdminOrderListPage = () => {
                       </Form.Item>
                     </Col>
                     <Col xs={24} sm={12} lg={6}>
-                      <Form.Item name="email" label="Email khách hàng (exact filter)">
-                        <Input 
-                          placeholder="Nhập email chính xác, ví dụ: a@gmail.com" 
-                          prefix={<CreditCardOutlined />} 
-                          allowClear 
+                      <Form.Item name="emails" label="Email khách hàng (chọn nhiều)">
+                        <Select 
+                          mode="multiple"
+                          placeholder="Chọn email(s) từ danh sách"
+                          loading={loadingEmails}
+                          options={emails}
+                          allowClear
+                          style={{ width: "100%" }}
+                          filterOption={(input, option) =>
+                            (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                          }
                         />
                       </Form.Item>
                     </Col>
@@ -808,7 +949,7 @@ const AdminOrderListPage = () => {
               </Col>
             </Row>
 
-            {/* Action Buttons for COD with Inline Errors */}
+            {/* Action Buttons for COD */}
             {shouldShowConfirmProcessing() && (
               <Row gutter={24}>
                 <Col span={24}>
@@ -865,25 +1006,127 @@ const AdminOrderListPage = () => {
         )}
       </Modal>
 
-      {/* Status Modal with Inline Error */}
+      {/* Status Modal with Dynamic Steps - OPTIMIZED: Icons, descriptions, current highlight, larger Select */}
       <Modal
-        title={<Title level={5}>Cập nhật trạng thái #{selectedOrder?.orderId}</Title>}
+        title={
+          <Space>
+            <Title level={5}>Cập nhật trạng thái #{selectedOrder?.orderId}</Title>
+            <Tag color={getStatusColor(selectedOrder?.status)}>
+              {getVietnameseStatus(selectedOrder?.status)}
+            </Tag>
+            <Tag color="blue">{getVietnamesePaymentMethod(selectedOrder?.paymentMethod)}</Tag>
+          </Space>
+        }
         open={isStatusModalVisible}
         onCancel={() => setIsStatusModalVisible(false)}
         onOk={() => formStatus.submit()}
         okText="Cập nhật"
         okType="primary"
         cancelText="Hủy"
+        width={1200} // UPDATED: Larger modal for bigger steps
+        bodyStyle={{ padding: "40px" }} // Increased padding
       >
+        {/* NEW: Clear current status indicator */}
+        {selectedOrder && (
+          <Alert
+            message={
+              <Space>
+                <Text strong style={{ color: getStatusColor(selectedOrder.status) }}>
+                  Hiện tại: {getVietnameseStatus(selectedOrder.status)}
+                </Text>
+                <Tag color={getStatusColor(selectedOrder.status)}>
+                  {statusIconMap[selectedOrder.status]}
+                </Tag>
+              </Space>
+            }
+            type="info"
+            showIcon
+            style={{ marginBottom: 24 }}
+          />
+        )}
+
+        {/* OPTIMIZED: Dynamic Steps with icons and descriptions, enhanced spacing, colors, and animation */}
+        {statusSteps.length > 0 && (
+          <div style={{ marginBottom: 40, padding: "20px", background: "#fafafa", borderRadius: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
+            <Steps 
+              current={currentStep} 
+              items={statusSteps.map((step, index) => {
+                const statusKey = Object.keys(orderStatusMap).find(key => orderStatusMap[key] === step.title);
+                const stepColor = getStatusColor(statusKey);
+                const iconColor = index < currentStep ? "#52c41a" : (index === currentStep ? stepColor : "#bfbfbf");
+                const titleColor = index === currentStep ? stepColor : (index < currentStep ? "#52c41a" : "#8c8c8c");
+                const descColor = index === currentStep ? stepColor : (index < currentStep ? "#52c41a" : "#bfbfbf");
+
+                return {
+                  title: (
+                    <div style={{ 
+                      fontSize: "16px", // Larger font for better visibility
+                      fontWeight: index === currentStep ? "bold" : "normal",
+                      color: titleColor,
+                      textShadow: index === currentStep ? `0 0 3px ${stepColor}40` : "none", // Subtle glow for current
+                    }}>
+                      {step.title}
+                    </div>
+                  ),
+                  icon: index < currentStep 
+                    ? <CheckOutlined style={{ color: iconColor, fontSize: "18px" }} /> 
+                    : React.cloneElement(step.icon, { style: { color: iconColor, fontSize: "18px" } }),
+                  description: (
+                    <div style={{ 
+                      fontSize: "14px", 
+                      color: descColor,
+                      marginTop: "4px",
+                      padding: "8px 12px",
+                      background: index === currentStep ? `${stepColor}10` : "transparent",
+                      borderRadius: "6px",
+                      borderLeft: `3px solid ${index === currentStep ? stepColor : (index < currentStep ? "#52c41a" : "transparent")}`,
+                    }}>
+                      {step.description}
+                    </div>
+                  ),
+                  status: index < currentStep ? 'finish' : (index === currentStep ? 'process' : 'wait'),
+                };
+              })} 
+              size="default" // Default for larger items
+              labelPlacement="vertical" // Vertical layout for more space between steps
+              style={{ 
+                margin: "0 auto", 
+                maxWidth: "800px",
+                padding: "0 20px" // Add horizontal padding for centering
+              }} 
+            />
+          </div>
+        )}
+
         <Form form={formStatus} layout="vertical" onFinish={handleUpdateStatus}>
-          <Form.Item name="status" label="Trạng thái mới" rules={[{ required: true }]}>
-            <Select placeholder="Chọn trạng thái">
-              {Object.keys(orderStatusMap).map((status) => (
+          <Form.Item 
+            name="status" 
+            label={
+              <Space>
+                <Text strong>Chọn trạng thái tiếp theo</Text>
+                <Text type="secondary">(Chỉ các trạng thái hợp lệ được hiển thị)</Text>
+              </Space>
+            } 
+            rules={[{ required: true }]}
+          >
+            {/* UPDATED: Larger Select with large size */}
+            <Select 
+              placeholder="Chọn trạng thái hợp lệ tiếp theo" 
+              size="large" // NEW: Larger size
+              style={{ width: "100%" }}
+            >
+              {possibleStatuses.map((status) => (
                 <Option key={status} value={status}>
-                  {orderStatusMap[status]}
+                  <Space>
+                    {React.cloneElement(statusIconMap[status], { style: { color: getStatusColor(status), marginRight: 8 } })}
+                    {orderStatusMap[status]}
+                  </Space>
                 </Option>
               ))}
             </Select>
+            {possibleStatuses.length === 0 && (
+              <Text type="danger">Không có trạng thái hợp lệ nào. Đơn hàng có thể đã hoàn thành hoặc bị hủy.</Text>
+            )}
           </Form.Item>
           {statusError && (
             <Alert
@@ -896,7 +1139,7 @@ const AdminOrderListPage = () => {
         </Form>
       </Modal>
 
-      {/* Tracking Modal with Inline Error */}
+      {/* Tracking Modal */}
       <Modal
         title={<Title level={5}>Cập nhật tracking #{selectedOrder?.orderId}</Title>}
         open={isTrackingModalVisible}
@@ -928,6 +1171,57 @@ const AdminOrderListPage = () => {
         .ant-form-item-label > label { font-weight: 500; color: #262626; }
         .ant-select-selector, .ant-input, .ant-input-number { border-radius: 8px !important; border: 1px solid #d9d9d9; }
         .ant-btn { border-radius: 8px !important; }
+        /* ENHANCED: Highlight current step in Steps with subtle glow and no full background on icon */
+        .ant-steps-item-process .ant-steps-item-title { 
+          font-weight: bold; 
+          animation: pulse 2s infinite; /* Gentle pulse animation */
+        }
+        .ant-steps-item-process .ant-steps-item-icon { 
+          border-color: transparent !important; /* No border for clean look */
+        }
+        .ant-steps-item-process .ant-steps-item-icon > .ant-steps-icon { 
+          background: transparent !important; /* No background fill, only icon color */
+          animation: glow 1.5s ease-in-out infinite alternate; /* Subtle glow on icon */
+          border-radius: 0 !important; /* Remove circle bg */
+        }
+        .ant-steps-item-finish .ant-steps-item-icon > .ant-steps-icon {
+          background: transparent !important; /* No background for finished icons */
+          border-radius: 0 !important;
+        }
+        .ant-steps-item-wait .ant-steps-item-title {
+          color: #8c8c8c !important;
+        }
+        /* Add spacing between steps */
+        .ant-steps-item {
+          margin-bottom: 24px !important; /* Increased vertical spacing */
+          padding: 0 16px !important; /* Horizontal padding for separation */
+        }
+        .ant-steps-item-tail {
+          padding: 0 20px !important; /* Wider tail for visual distance */
+        }
+        /* Keyframes for subtle animations */
+        @keyframes pulse {
+          0% { opacity: 1; }
+          50% { opacity: 0.8; } /* Softer pulse to avoid eye strain */
+          100% { opacity: 1; }
+        }
+        @keyframes glow {
+          from { box-shadow: 0 0 3px rgba(24, 144, 255, 0.3); } /* Subtle glow, lighter */
+          to { box-shadow: 0 0 8px rgba(24, 144, 255, 0.5); }
+        }
+        /* Larger overall steps container for better visibility */
+        .ant-steps {
+          font-size: 16px !important;
+        }
+        .ant-steps-item-description {
+          font-size: 14px !important;
+          line-height: 1.4 !important;
+        }
+        /* Ensure icon colors are applied without full wrap */
+        .ant-steps-item-icon .anticon {
+          background: none !important;
+          border: none !important;
+        }
       `}</style>
     </div>
   );

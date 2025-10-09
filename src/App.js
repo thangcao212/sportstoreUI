@@ -13,12 +13,7 @@ import './App.css';
 
 function App() {
 
-     useEffect(() => {
-    notification.success({
-      message: 'Test Notification',
-      description: 'Nếu bạn thấy cái này thì notification hoạt động!',
-    });
-  }, []);
+    
   return (
     
       <ThemeProvider> {/* ✅ Bọc toàn bộ app để hỗ trợ theme */}
