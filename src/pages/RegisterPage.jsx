@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Form, Input, Button, Typography, Card, Spin, message } from 'antd';
-import { UserOutlined, LockOutlined, PhoneOutlined, MailOutlined } from '@ant-design/icons';
+import { UserOutlined, LockOutlined, PhoneOutlined, MailOutlined, GoogleOutlined } from '@ant-design/icons';  // 👈 Thêm GoogleOutlined
 import { useNavigate } from 'react-router-dom';
 import authService from '../api/authService';
 
@@ -30,6 +30,14 @@ const RegisterPage = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // 👈 Hàm handle Google register - redirect đến backend OAuth2 endpoint
+  const handleGoogleRegister = () => {
+    // Backend config: /oauth2/authorization/google (từ SecurityConfig)
+    const googleAuthUrl = 'http://localhost:8081/oauth2/authorization/google';
+    console.log('[RegisterPage] Redirecting to Google auth:', googleAuthUrl);
+    window.location.href = googleAuthUrl;  // Full redirect để backend handle
   };
 
   return (
@@ -76,6 +84,19 @@ const RegisterPage = () => {
             <Form.Item>
               <Button type="primary" htmlType="submit" style={{ width: '100%' }}>
                 Đăng ký
+              </Button>
+            </Form.Item>
+
+            {/* 👈 Thêm button Google register */}
+            <Form.Item>
+              <Button 
+                type="default" 
+                icon={<GoogleOutlined />} 
+                onClick={handleGoogleRegister}
+                style={{ width: '100%' }}
+                block
+              >
+                Tiếp tục với Google
               </Button>
             </Form.Item>
 

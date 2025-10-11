@@ -1,7 +1,7 @@
-
+// src/pages/LoginPage.jsx (Cập nhật file hiện tại - chỉ thêm button Google, không đổi logic khác)
 import React, { useState, useEffect } from 'react';
 import { Form, Input, Button, Typography, Card, Spin, message } from 'antd';
-import { UserOutlined, LockOutlined } from '@ant-design/icons';
+import { UserOutlined, LockOutlined, GoogleOutlined } from '@ant-design/icons';  // 👈 Thêm GoogleOutlined
 import { useNavigate } from 'react-router-dom';
 import authService from '../api/authService';
 import { useAuth } from '../hooks/useAuth';
@@ -63,6 +63,14 @@ const LoginPage = () => {
     }
   };
 
+  // 👈 Hàm handle Google login - redirect đến backend OAuth2 endpoint
+  const handleGoogleLogin = () => {
+    // Backend config: /oauth2/authorization/google (từ SecurityConfig)
+    const googleAuthUrl = 'http://localhost:8081/oauth2/authorization/google';
+    console.log('[LoginPage] Redirecting to Google auth:', googleAuthUrl);
+    window.location.href = googleAuthUrl;  // Full redirect để backend handle
+  };
+
   if (isAuthLoading) {
     return (
       <div style={{
@@ -110,6 +118,19 @@ const LoginPage = () => {
             <Form.Item>
               <Button type="primary" htmlType="submit" style={{ width: '100%' }}>
                 Đăng nhập
+              </Button>
+            </Form.Item>
+
+            {/* 👈 Thêm button Google login */}
+            <Form.Item>
+              <Button 
+                type="default" 
+                icon={<GoogleOutlined />} 
+                onClick={handleGoogleLogin}
+                style={{ width: '100%' }}
+                block
+              >
+                Đăng nhập với Google
               </Button>
             </Form.Item>
 
