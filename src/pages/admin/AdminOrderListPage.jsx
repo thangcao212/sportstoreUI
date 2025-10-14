@@ -23,6 +23,7 @@ import {
   Tooltip,
   Alert,
   Steps,
+  Upload, // NEW: For Excel import
 } from "antd";
 import {
   EyeOutlined,
@@ -41,6 +42,8 @@ import {
   HomeOutlined, // NEW: Icon for delivered
   CheckOutlined, // NEW: Icon for completed
   CloseCircleOutlined, // NEW: Icon for canceled
+  ImportOutlined, // NEW: Icon for import
+  FileExcelOutlined, // NEW: Icon for Excel
 } from "@ant-design/icons";
 import adminOrderService from "../../api/admin/adminOrderService";
 import dayjs from "dayjs";
@@ -65,6 +68,7 @@ const AdminOrderListPage = () => {
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
   const [isStatusModalVisible, setIsStatusModalVisible] = useState(false);
   const [isTrackingModalVisible, setIsTrackingModalVisible] = useState(false);
+  const [isImportModalVisible, setIsImportModalVisible] = useState(false); // NEW: State for import modal
   const [formSearch] = Form.useForm();
   const [formStatus] = Form.useForm();
   const [formTracking] = Form.useForm();
@@ -82,6 +86,7 @@ const AdminOrderListPage = () => {
   const [trackingError, setTrackingError] = useState("");
   const [processingError, setProcessingError] = useState("");
   const [codPaymentError, setCodPaymentError] = useState("");
+  const [importError, setImportError] = useState(""); // NEW: Error for import
 
   // Status steps and possibles
   const [statusSteps, setStatusSteps] = useState([]);
@@ -393,6 +398,23 @@ const AdminOrderListPage = () => {
     fetchOrders({}, 1, pagination.pageSize);
   };
 
+  // NEW: Handle Excel import
+  const handleImportExcel = async ({ file }) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    try {
+      const res = await adminOrderService.importOrdersFromExcel(formData);
+      message.success(`Import thành công ${res.importedCount || 0} đơn hàng.`);
+      setImportError("");
+      setIsImportModalVisible(false);
+      fetchOrders(); // Refresh table
+    } catch (err) {
+      const errorMsg = err.response?.data?.message || err.message || "Import thất bại";
+      setImportError(errorMsg);
+      console.error("Import error:", err);
+    }
+  };
+
   // Show detail modal
   const showDetailModal = async (order) => {
     try {
@@ -498,7 +520,7 @@ const AdminOrderListPage = () => {
     return dayjs(date).format("DD/MM/YYYY HH:mm");
   };
 
-  // Columns
+  // Columns - FIXED: Use deliveryAddress for snapshot (immutable address at order creation)
   const columns = [
     {
       title: "Mã đơn hàng",
@@ -557,7 +579,7 @@ const AdminOrderListPage = () => {
     },
     {
       title: "Địa chỉ",
-      dataIndex: "fullAddress",
+      dataIndex: "deliveryAddress", // FIXED: Use deliveryAddress snapshot instead of fullAddress to avoid profile updates affecting display
       sorter: true,
       width: 200,
       ellipsis: true,
@@ -626,6 +648,12 @@ const AdminOrderListPage = () => {
     setIsTrackingModalVisible(true);
   };
 
+  // NEW: Show import modal
+  const showImportModal = () => {
+    setImportError("");
+    setIsImportModalVisible(true);
+  };
+
   // Current step for Steps
   const currentStep = statusSteps.length > 0 ? statusSteps.findIndex(step => {
     const statusKey = Object.keys(orderStatusMap).find(key => orderStatusMap[key] === step.title);
@@ -635,6 +663,27 @@ const AdminOrderListPage = () => {
   // NEW: Get current status key for highlighting
   const getCurrentStatusKey = () => {
     return selectedOrder?.status || "PENDING";
+  };
+
+  // NEW: Check if COD DELIVERED PENDING for note in status modal
+  const isCodDeliveredPending = () => {
+    return selectedOrder?.paymentMethod === "COD" && 
+           selectedOrder?.status === "DELIVERED" && 
+           selectedOrder?.paymentStatus === "PENDING";
+  };
+
+  // NEW: Upload props for Excel import
+  const importUploadProps = {
+    name: "file",
+    multiple: false,
+    accept: ".xlsx,.xls",
+    beforeUpload: handleImportExcel,
+    maxCount: 1,
+    showUploadList: {
+      showDownloadIcon: true,
+      showRemoveIcon: true,
+    },
+    fileList: [], // Controlled, reset on close
   };
 
   return (
@@ -652,6 +701,13 @@ const AdminOrderListPage = () => {
             }
             extra={
               <Space>
+                <Button
+                  icon={<ImportOutlined />} // NEW: Import button
+                  onClick={showImportModal}
+                  size="small"
+                >
+                  Import Excel
+                </Button>
                 <Button
                   icon={<ReloadOutlined />}
                   onClick={() => fetchOrders()}
@@ -878,7 +934,58 @@ const AdminOrderListPage = () => {
         </Col>
       </Row>
 
-      {/* Detail Modal */}
+      {/* NEW: Import Excel Modal */}
+      <Modal
+        title={
+          <Space>
+            <FileExcelOutlined style={{ fontSize: 20, color: "#52c41a" }} />
+            <Title level={5} style={{ margin: 0 }}>Import đơn hàng từ Excel</Title>
+          </Space>
+        }
+        open={isImportModalVisible}
+        onCancel={() => {
+          setIsImportModalVisible(false);
+          setImportError("");
+        }}
+        footer={[
+          <Button key="cancel" onClick={() => setIsImportModalVisible(false)}>
+            Hủy
+          </Button>,
+        ]}
+        width={600}
+      >
+        <Alert
+          message="Hướng dẫn"
+          description={
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <Text>Chỉ chấp nhận file .xlsx hoặc .xls, kích thước <Text strong>&lt; 10MB</Text>.</Text>
+              <Text>Cột bắt buộc: Mã đơn, Tên khách, Email, Địa chỉ, Tổng tiền, Trạng thái, Ngày tạo.</Text>
+              <Text type="secondary">Sau khi import, hệ thống sẽ tự động cập nhật và làm mới danh sách.</Text>
+            </Space>
+          }
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+        />
+        <Upload.Dragger {...importUploadProps}>
+          <Space direction="vertical" style={{ width: "100%", textAlign: "center" }}>
+            <FileExcelOutlined style={{ fontSize: 48, color: "#52c41a" }} />
+            <Title level={4}>Nhấp hoặc kéo thả file Excel vào đây</Title>
+            <Text type="secondary">Hỗ trợ .xlsx, .xls</Text>
+          </Space>
+        </Upload.Dragger>
+        {importError && (
+          <Alert
+            message="Lỗi import"
+            description={importError}
+            type="error"
+            showIcon
+            style={{ marginTop: 16 }}
+          />
+        )}
+      </Modal>
+
+      {/* Detail Modal - FIXED: Use deliveryAddress for snapshot display */}
       <Modal
         title={<Title level={4}>Chi tiết đơn hàng #{selectedOrder?.orderId}</Title>}
         open={isDetailModalVisible}
@@ -907,7 +1014,7 @@ const AdminOrderListPage = () => {
                 <Card title="Thông tin giao hàng" size="small" bordered={false}>
                   <Space direction="vertical" size="small" style={{ display: "flex" }}>
                     <div><Text strong>Ngày tạo:</Text> <Text>{formatDate(selectedOrder.orderDate)}</Text></div>
-                    <div><Text strong>Địa chỉ:</Text> <Text ellipsis title={selectedOrder.fullAddress}>{selectedOrder.fullAddress || "—"}</Text></div>
+                    <div><Text strong>Địa chỉ:</Text> <Text ellipsis title={selectedOrder.deliveryAddress}>{selectedOrder.deliveryAddress || "—"}</Text></div> {/* FIXED: Use deliveryAddress snapshot */}
                     <div><Text strong>Ghi chú:</Text> <Text type="secondary">{selectedOrder.notes || "Không có"}</Text></div>
                   </Space>
                 </Card>
@@ -1040,6 +1147,17 @@ const AdminOrderListPage = () => {
               </Space>
             }
             type="info"
+            showIcon
+            style={{ marginBottom: 24 }}
+          />
+        )}
+
+        {/* NEW: Note for COD DELIVERED PENDING - UX improvement without changing logic */}
+        {isCodDeliveredPending() && (
+          <Alert
+            message="Lưu ý"
+            description="Khi chọn 'Hoàn thành', hệ thống sẽ tự động xác nhận thanh toán COD (chuyển sang Đã thanh toán)."
+            type="warning"
             showIcon
             style={{ marginBottom: 24 }}
           />

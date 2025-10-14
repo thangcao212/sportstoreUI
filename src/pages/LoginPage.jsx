@@ -50,7 +50,7 @@ const LoginPage = () => {
 
       if (response?.jwt && response?.role) {
         // Gọi hàm login với navigate để xử lý intendedPath
-        login(response.jwt, { email: values.email, role: response.role }, response.role, navigate);
+        login(response.jwt, {username: response.username, email: values.email, role: response.role,imageUrl: response.imageUrl }, response.role, navigate);
       } else {
         message.error('Đăng nhập không thành công. Thiếu JWT hoặc vai trò.');
         console.warn('[LoginPage] Thiếu jwt hoặc role trong response:', response);
@@ -149,4 +149,4 @@ const LoginPage = () => {
   );
 };
 
-export default LoginPage;
+export default LoginPage; 

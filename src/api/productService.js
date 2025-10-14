@@ -4,17 +4,15 @@ import api from './axiosConfig';
 const productService = {
   /** [POST] /api/products - Tạo sản phẩm mới (dạng multipart/form-data) */
   createProduct: async (formData) => {
-    const res = await api.post('/api/products', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await api.post('/api/products', formData);
+    // Removed: headers: { 'Content-Type': 'multipart/form-data' }
     return res.data;
   },
 
   /** [PUT] /api/products/{id} - Cập nhật sản phẩm */
   updateProduct: async (id, formData) => {
-    const res = await api.put(`/api/products/${id}`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
+    const res = await api.put(`/api/products/${id}`, formData);
+    // Removed: headers: { 'Content-Type': 'multipart/form-data' }
     return res.data;
   },
 
@@ -58,7 +56,15 @@ const productService = {
     const res = await api.get('/api/products/search', { params });
     return res;
   },
-  
+
+  /** [POST] /api/products/import - Import sản phẩm từ Excel (dạng multipart/form-data) */
+  importProductsFromExcel: async (excelFile) => {
+    const formData = new FormData();
+    formData.append('file', excelFile);
+    const res = await api.post('/api/products/import', formData);
+    // Removed: headers: { 'Content-Type': 'multipart/form-data' }
+    return res.data;
+  },
 };
 
 export default productService;

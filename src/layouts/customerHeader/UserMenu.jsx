@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dropdown, Menu, Button } from 'antd';
+import { Dropdown, Menu, Avatar, Space } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -18,10 +18,18 @@ const UserMenu = () => {
   );
 
   return (
-    <Dropdown overlay={menu} placement="bottomRight">
-      <Button icon={<UserOutlined />} type="text" className="header-user">
-        {user?.username || 'Tài khoản'}
-      </Button>
+    <Dropdown overlay={menu} placement="bottomRight" arrow>
+      <Space className="cursor-pointer">
+        <Avatar
+          src={user?.imageUrl}
+          icon={!user?.imageUrl && <UserOutlined />}
+          alt="avatar"
+          size="small"
+        />
+        <span style={{ color: '#fff', fontWeight: 500 }}>
+          {user?.username || 'Tài khoản'}
+        </span>
+      </Space>
     </Dropdown>
   );
 };

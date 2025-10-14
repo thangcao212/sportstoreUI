@@ -22,8 +22,9 @@ import {
   Tooltip,
   Tag,
   Descriptions,
+  Alert,
 } from 'antd';
-import { PlusOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, ClearOutlined, EyeOutlined, EditOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { PlusOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, ClearOutlined, EyeOutlined, EditOutlined, InfoCircleOutlined, ImportOutlined, FileExcelOutlined } from '@ant-design/icons';
 import { debounce } from 'lodash';
 import productService from '../../api/productService';
 import categoryService from '../../api/categoryService';
@@ -48,6 +49,14 @@ const AdminProductListPage = () => {
   const [uploading, setUploading] = useState(false);
   const [imagesToDelete, setImagesToDelete] = useState([]);
   const [sizes, setSizes] = useState([{ size: '', stockQuantity: 0 }]);
+
+  const { Text } = Typography;
+
+  // NEW: States for import Excel
+  const [isImportModalVisible, setIsImportModalVisible] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importFileList, setImportFileList] = useState([]); // Separate fileList for import
+  const [importUploading, setImportUploading] = useState(false); // Separate loading for import
 
   const [searchParams, setSearchParams] = useState({
     searchValue: '',
@@ -336,6 +345,72 @@ const AdminProductListPage = () => {
     });
   }, []);
 
+  // UPDATED: Custom request for Excel import
+  const customImportRequest = useCallback(async ({ file, onSuccess, onError }) => {
+    setImportUploading(true);
+    try {
+      console.log('Uploading Excel file:', file.name, file.size); // Debug log
+      const res = await productService.importProductsFromExcel(file);
+      message.success(`Import thành công ${res?.length || 0} sản phẩm.`);
+      setImportError("");
+      setIsImportModalVisible(false);
+      setImportFileList([]); // Reset fileList
+      fetchProducts(); // Refresh table
+      onSuccess(); // Mark as success in Antd
+    } catch (err) {
+      const errorMsg = err.response?.data?.message || err.message || "Import thất bại";
+      setImportError(errorMsg);
+      console.error("Import error:", err);
+      onError(err); // Mark as error in Antd
+    } finally {
+      setImportUploading(false);
+    }
+  }, [fetchProducts]);
+
+  // UPDATED: Import upload props - Use customRequest
+  const importUploadProps = {
+    name: "file",
+    multiple: false,
+    accept: ".xlsx,.xls",
+    customRequest: customImportRequest, // Custom upload handler
+    maxCount: 1,
+    showUploadList: {
+      showDownloadIcon: true,
+      showRemoveIcon: true,
+    },
+    fileList: importFileList, // Controlled with state
+    // Custom remove handler
+    onRemove: (file) => {
+      setImportFileList((prev) => prev.filter((f) => f.uid !== file.uid));
+      return true;
+    },
+    // Validate file before upload
+    beforeUpload: (file) => {
+      const isExcel = file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || 
+                      file.type === 'application/vnd.ms-excel';
+      const isLt10M = file.size / 1024 / 1024 < 10;
+      if (!isExcel) {
+        message.error('Chỉ hỗ trợ file .xlsx hoặc .xls!');
+        return Upload.LIST_IGNORE;
+      }
+      if (!isLt10M) {
+        message.error('File phải nhỏ hơn 10MB!');
+        return Upload.LIST_IGNORE;
+      }
+      return true; // Allow upload
+    },
+    onChange: ({ fileList: newFileList }) => {
+      setImportFileList(newFileList);
+    },
+  };
+
+  // NEW: Show import modal
+  const showImportModal = () => {
+    setImportError("");
+    setImportFileList([]); // Reset fileList
+    setIsImportModalVisible(true);
+  };
+
   // Cấu hình cột bảng - Compact và responsive
   const columns = [
     {
@@ -438,24 +513,24 @@ const AdminProductListPage = () => {
     listType: 'picture-card',
     fileList,
     onChange: ({ fileList: newFileList }) => setFileList(newFileList),
-   beforeUpload: (file) => {
-  const isValidType =
-    file.type === 'image/jpeg' ||
-    file.type === 'image/png' ||
-    file.type === 'image/webp'; // ✅ Cho phép WebP
+    beforeUpload: (file) => {
+      const isValidType =
+        file.type === 'image/jpeg' ||
+        file.type === 'image/png' ||
+        file.type === 'image/webp'; // ✅ Cho phép WebP
 
-  const isLt2M = file.size / 1024 / 1024 < 2;
+      const isLt2M = file.size / 1024 / 1024 < 2;
 
-  if (!isValidType) {
-    message.error('Chỉ cho phép tải lên file JPG, PNG hoặc WEBP!');
-    return Upload.LIST_IGNORE;
-  }
-  if (!isLt2M) {
-    message.error('Ảnh phải nhỏ hơn 2MB!');
-    return Upload.LIST_IGNORE;
-  }
-  return false;
-},
+      if (!isValidType) {
+        message.error('Chỉ cho phép tải lên file JPG, PNG hoặc WEBP!');
+        return Upload.LIST_IGNORE;
+      }
+      if (!isLt2M) {
+        message.error('Ảnh phải nhỏ hơn 2MB!');
+        return Upload.LIST_IGNORE;
+      }
+      return false;
+    },
 
     onRemove: handleDeleteImage,
     multiple: true,
@@ -484,6 +559,13 @@ const AdminProductListPage = () => {
                   size="small"
                 >
                   Thêm sản phẩm
+                </Button>
+                <Button
+                  icon={<ImportOutlined />} // NEW: Import button
+                  onClick={showImportModal}
+                  size="small"
+                >
+                  Import Excel
                 </Button>
                 <Button
                   icon={<ReloadOutlined />}
@@ -605,6 +687,63 @@ const AdminProductListPage = () => {
           </Card>
         </Col>
       </Row>
+
+      {/* UPDATED: Import Excel Modal - With customRequest and separate loading */}
+      <Modal
+        title={
+          <Space>
+            <FileExcelOutlined style={{ fontSize: 20, color: "#52c41a" }} />
+            <Title level={5} style={{ margin: 0 }}>Import sản phẩm từ Excel</Title>
+          </Space>
+        }
+        open={isImportModalVisible}
+        onCancel={() => {
+          setIsImportModalVisible(false);
+          setImportError("");
+          setImportFileList([]); // Reset on close
+        }}
+        footer={[
+          <Button key="cancel" onClick={() => {
+            setIsImportModalVisible(false);
+            setImportFileList([]);
+          }}>
+            Hủy
+          </Button>,
+        ]}
+        width={600}
+      >
+        <Alert
+          message="Hướng dẫn"
+          description={
+            <Space direction="vertical" style={{ width: "100%" }}>
+              <Text>Chỉ chấp nhận file .xlsx hoặc .xls, kích thước <Text strong>&lt; 10MB</Text>.</Text>
+              <Text>Cột bắt buộc: Tên (A), Mô tả (B), Giá (C), Danh mục (D), Kích thước (E, VD: S,M,L), Số lượng tồn kho (F, VD: 10,20,30), URLs ảnh (G, phân cách bằng dấu phẩy).</Text>
+              <Text type="secondary">Sau khi import, hệ thống sẽ tự động upload ảnh từ URLs (parallel + fallback download nếu cần) và làm mới danh sách.</Text>
+            </Space>
+          }
+          type="info"
+          showIcon
+          style={{ marginBottom: 16 }}
+        />
+        <Spin spinning={importUploading}>
+          <Upload.Dragger {...importUploadProps}>
+            <Space direction="vertical" style={{ width: "100%", textAlign: "center" }}>
+              <FileExcelOutlined style={{ fontSize: 48, color: "#52c41a" }} />
+              <Title level={4}>Nhấp hoặc kéo thả file Excel vào đây</Title>
+              <Text type="secondary">Hỗ trợ .xlsx, .xls</Text>
+            </Space>
+          </Upload.Dragger>
+        </Spin>
+        {importError && (
+          <Alert
+            message="Lỗi import"
+            description={importError}
+            type="error"
+            showIcon
+            style={{ marginTop: 16 }}
+          />
+        )}
+      </Modal>
 
       {/* Modal thêm/sửa sản phẩm */}
       <Modal
@@ -750,7 +889,6 @@ const AdminProductListPage = () => {
               <Space>
                 <InfoCircleOutlined />
                 <span>Ảnh sản phẩm (Tối đa 8 ảnh, JPG/PNG, &lt; 2MB)</span>
-
               </Space>
             }>
               <Upload {...uploadProps}>

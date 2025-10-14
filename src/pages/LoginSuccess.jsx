@@ -1,4 +1,4 @@
-// src/pages/LoginSuccess.jsx (Tạo file mới)
+// src/pages/LoginSuccess.jsx
 import React, { useEffect, useState } from 'react';
 import { Spin, message } from 'antd';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -14,18 +14,28 @@ const LoginSuccess = () => {
     if (!isAuthLoading) {
       const token = searchParams.get('token');
       const role = searchParams.get('role');
+      const username = searchParams.get('username');
+      const imageUrl = searchParams.get('imageUrl'); // 👈 Thêm: lấy image từ query params
 
-      console.log('[LoginSuccess] Parsed params:', { token: token ? 'present' : 'missing', role });
+      console.log('[LoginSuccess] Parsed params:', {
+        token: token ? 'present' : 'missing',
+        role,
+        username,
+        imageUrl: imageUrl ? 'present' : 'missing',
+      });
 
-      if (token && role) {
-        // Tạo userData giả định (backend không gửi full user, chỉ email/role – có thể fetch thêm nếu cần)
-        const userData = { email: 'from_google', role };  // Hoặc parse từ token nếu cần
+      if (token && role && username) {
+        const userData = {
+          username,
+          email: 'from_google',
+          role,
+          imageUrl, // 👈 Thêm: lưu image vào userData
+        };
 
-        // Gọi login từ AuthContext (truyền navigate để handle redirect)
         login(token, userData, role, navigate);
-        message.success('Đăng nhập Google thành công!');
+        message.success(`Đăng nhập Google thành công! Chào ${username}`);
       } else {
-        console.error('[LoginSuccess] Missing token or role in query params');
+        console.error('[LoginSuccess] Missing token, role, username or imageUrl in query params');
         message.error('Lỗi xác thực Google. Vui lòng thử lại.');
         navigate('/login', { replace: true });
       }
@@ -35,11 +45,15 @@ const LoginSuccess = () => {
   }, [searchParams, navigate, login, isAuthLoading]);
 
   return (
-    <div style={{
-      display: 'flex', justifyContent: 'center',
-      alignItems: 'center', minHeight: '100vh'
-    }}>
-      <Spin size="large" tip={isLoading ? "Đang xử lý đăng nhập Google..." : "Hoàn tất..."} />
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        minHeight: '100vh',
+      }}
+    >
+      <Spin size="large" tip={isLoading ? 'Đang xử lý đăng nhập Google...' : 'Hoàn tất...'} />
     </div>
   );
 };

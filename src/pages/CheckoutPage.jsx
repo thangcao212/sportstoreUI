@@ -1,10 +1,12 @@
+// src/pages/CheckoutPage.jsx (Fixed - Chain async load for districts/wards after pre-fill)
 import React, { useState, useEffect } from 'react';
 import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography, Divider, Alert } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { ShoppingCartOutlined, UserOutlined, EnvironmentOutlined, CreditCardOutlined, HomeOutlined , PhoneOutlined} from '@ant-design/icons';
+import { ShoppingCartOutlined, UserOutlined, EnvironmentOutlined, CreditCardOutlined, HomeOutlined, PhoneOutlined, PlusOutlined } from '@ant-design/icons';
 import orderService from '../api/orderService';
 import cartService from '../api/cartService';
 import provinceService from '../api/provinceService';
+import userService from '../api/userService';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -16,20 +18,23 @@ const CheckoutPage = () => {
   const [districts, setDistricts] = useState([]);
   const [wards, setWards] = useState([]);
   const [cart, setCart] = useState({ items: [], totalItems: 0, totalPrice: 0 });
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const [showNewAddressForm, setShowNewAddressForm] = useState(false);
   const navigate = useNavigate();
 
-  // Lấy danh sách tỉnh/thành và giỏ hàng khi component mount
   useEffect(() => {
     const fetchInitialData = async () => {
       setLoading(true);
       try {
-        // Lấy danh sách tỉnh/thành
         const provinceRes = await provinceService.getAllProvinces();
         setProvinces(provinceRes || []);
 
-        // Lấy giỏ hàng
         const cartRes = await cartService.getCart();
         setCart(cartRes.data || { items: [], totalItems: 0, totalPrice: 0 });
+
+        const addressesRes = await userService.getAddresses();
+        setAddresses(addressesRes.data || []);
       } catch (err) {
         message.error(err.message || 'Không thể tải dữ liệu ban đầu');
       } finally {
@@ -39,7 +44,41 @@ const CheckoutPage = () => {
     fetchInitialData();
   }, []);
 
-  // Lấy danh sách quận/huyện khi chọn tỉnh/thành
+  // 👈 Fixed: Async chain load districts/wards after pre-fill
+  const handleAddressSelect = async (selected) => {
+    const addressId = selected ? selected : null;  // Primitive value from Select
+    setSelectedAddressId(addressId);
+    setShowNewAddressForm(false);
+    if (addressId) {
+      const selectedAddress = addresses.find(addr => addr.id === addressId);
+      if (selectedAddress) {
+        form.setFieldsValue({
+          street: selectedAddress.street,
+          provinceCode: selectedAddress.provinceCode,
+          districtCode: selectedAddress.districtCode,
+          wardCode: selectedAddress.wardCode,
+        });
+        // 👈 Chain async: Load districts then wards
+        await handleProvinceChange(selectedAddress.provinceCode);
+        await handleDistrictChange(selectedAddress.districtCode);
+      }
+    } else {
+      form.resetFields(['street', 'provinceCode', 'districtCode', 'wardCode']);
+      setDistricts([]);
+      setWards([]);
+    }
+  };
+
+  const handleAddNewAddress = () => {
+    setShowNewAddressForm(!showNewAddressForm);
+    if (!showNewAddressForm) {
+      setSelectedAddressId(null);
+      form.resetFields(['street', 'provinceCode', 'districtCode', 'wardCode']);
+      setDistricts([]);
+      setWards([]);
+    }
+  };
+
   const handleProvinceChange = async (provinceCode) => {
     form.setFieldsValue({ districtCode: undefined, wardCode: undefined });
     setDistricts([]);
@@ -54,7 +93,6 @@ const CheckoutPage = () => {
     }
   };
 
-  // Lấy danh sách xã/phường khi chọn quận/huyện
   const handleDistrictChange = async (districtCode) => {
     form.setFieldsValue({ wardCode: undefined });
     setWards([]);
@@ -68,7 +106,6 @@ const CheckoutPage = () => {
     }
   };
 
-  // Gửi yêu cầu tạo đơn hàng
   const handleSubmit = async (values) => {
     if (cart.items.length === 0) {
       message.error('Giỏ hàng trống, vui lòng thêm sản phẩm trước khi đặt hàng');
@@ -85,6 +122,7 @@ const CheckoutPage = () => {
         wardCode: values.wardCode,
         notes: values.notes,
         paymentMethod: values.paymentMethod,
+        addressId: selectedAddressId,  // Long or null
       };
 
       const res = await orderService.createOrderFromCart(payload);
@@ -104,7 +142,6 @@ const CheckoutPage = () => {
     }
   };
 
-  // Cột cho bảng tóm tắt giỏ hàng
   const columns = [
     {
       title: 'Sản phẩm',
@@ -152,7 +189,6 @@ const CheckoutPage = () => {
         </Title>
 
         <Row gutter={[32, 32]}>
-          {/* Cột trái: Form đặt hàng */}
           <Col xs={24} lg={16}>
             <Card 
               title={
@@ -190,7 +226,7 @@ const CheckoutPage = () => {
                       <Form.Item
                         label={
                           <span>
-                            <PhoneOutlined style={{ marginRight: '4px' }} /> {/* Giả sử import PhoneOutlined */}
+                            <PhoneOutlined style={{ marginRight: '4px' }} />
                             Số điện thoại
                           </span>
                         }
@@ -205,100 +241,129 @@ const CheckoutPage = () => {
                     </Col>
                   </Row>
 
-                  <Form.Item
-                    label={
-                      <span>
-                        <EnvironmentOutlined style={{ marginRight: '4px' }} />
-                        Địa chỉ chi tiết
-                      </span>
-                    }
-                    name="street"
-                    rules={[{ required: true, message: 'Vui lòng nhập địa chỉ' }]}
-                  >
-                    <Input.TextArea rows={2} placeholder="Số nhà, tên đường,..." size="large" />
+                  {/* 👈 Phần chọn saved address */}
+                  <Form.Item label="Chọn địa chỉ đã lưu">
+                    <Select
+                      placeholder="Chọn địa chỉ giao hàng đã lưu"
+                      onChange={handleAddressSelect}
+                      style={{ width: '100%' }}
+                      size="large"
+                      allowClear
+                    >
+                      {addresses.map((address) => (
+                        <Option key={address.id} value={address.id}>
+                          {address.fullAddress} {address.label ? `(${address.label})` : ''} {address.isDefault && '(Mặc định)'}
+                        </Option>
+                      ))}
+                    </Select>
                   </Form.Item>
 
-                  <Row gutter={[16, 16]}>
-                    <Col xs={24} md={8}>
+                  {/* 👈 Button thêm mới nếu chưa chọn */}
+                  {!selectedAddressId && (
+                    <Button type="dashed" icon={<PlusOutlined />} onClick={handleAddNewAddress} block style={{ marginBottom: 16 }}>
+                      Thêm địa chỉ mới
+                    </Button>
+                  )}
+
+                  {/* 👈 Form địa chỉ (ẩn nếu chọn saved) */}
+                  {!selectedAddressId && (
+                    <>
                       <Form.Item
                         label={
                           <span>
                             <EnvironmentOutlined style={{ marginRight: '4px' }} />
-                            Tỉnh/Thành phố
+                            Địa chỉ chi tiết
                           </span>
                         }
-                        name="provinceCode"
-                        rules={[{ required: true, message: 'Vui lòng chọn tỉnh/thành phố' }]}
+                        name="street"
+                        rules={[{ required: true, message: 'Vui lòng nhập địa chỉ' }]}
                       >
-                        <Select
-                          placeholder="Chọn tỉnh/thành phố"
-                          onChange={handleProvinceChange}
-                          showSearch
-                          optionFilterProp="children"
-                          size="large"
-                        >
-                          {provinces.map((province) => (
-                            <Option key={province.code} value={province.code}>
-                              {province.name}
-                            </Option>
-                          ))}
-                        </Select>
+                        <Input.TextArea rows={2} placeholder="Số nhà, tên đường,..." size="large" />
                       </Form.Item>
-                    </Col>
-                    <Col xs={24} md={8}>
-                      <Form.Item
-                        label={
-                          <span>
-                            <EnvironmentOutlined style={{ marginRight: '4px' }} />
-                            Quận/Huyện
-                          </span>
-                        }
-                        name="districtCode"
-                        rules={[{ required: true, message: 'Vui lòng chọn quận/huyện' }]}
-                      >
-                        <Select
-                          placeholder="Chọn quận/huyện"
-                          onChange={handleDistrictChange}
-                          showSearch
-                          optionFilterProp="children"
-                          disabled={!districts.length}
-                          size="large"
-                        >
-                          {districts.map((district) => (
-                            <Option key={district.code} value={district.code}>
-                              {district.name}
-                            </Option>
-                          ))}
-                        </Select>
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} md={8}>
-                      <Form.Item
-                        label={
-                          <span>
-                            <EnvironmentOutlined style={{ marginRight: '4px' }} />
-                            Xã/Phường
-                          </span>
-                        }
-                        name="wardCode"
-                        rules={[{ required: true, message: 'Vui lòng chọn xã/phường' }]}
-                      >
-                        <Select
-                          placeholder="Chọn xã/phường"
-                          showSearch
-                          optionFilterProp="children"
-                          disabled={!wards.length}
-                          size="large"
-                        >
-                          {wards.map((ward) => (
-                            <Option key={ward.code} value={ward.code}>
-                              {ward.name}
-                            </Option>
-                          ))}
-                        </Select>
-                      </Form.Item>
-                    </Col>
-                  </Row>
+
+                      <Row gutter={[16, 16]}>
+                        <Col xs={24} md={8}>
+                          <Form.Item
+                            label={
+                              <span>
+                                <EnvironmentOutlined style={{ marginRight: '4px' }} />
+                                Tỉnh/Thành phố
+                              </span>
+                            }
+                            name="provinceCode"
+                            rules={[{ required: true, message: 'Vui lòng chọn tỉnh/thành phố' }]}
+                          >
+                            <Select
+                              placeholder="Chọn tỉnh/thành phố"
+                              onChange={handleProvinceChange}
+                              showSearch
+                              optionFilterProp="children"
+                              size="large"
+                            >
+                              {provinces.map((province) => (
+                                <Option key={province.code} value={province.code}>
+                                  {province.name}
+                                </Option>
+                              ))}
+                            </Select>
+                          </Form.Item>
+                        </Col>
+                        <Col xs={24} md={8}>
+                          <Form.Item
+                            label={
+                              <span>
+                                <EnvironmentOutlined style={{ marginRight: '4px' }} />
+                                Quận/Huyện
+                              </span>
+                            }
+                            name="districtCode"
+                            rules={[{ required: true, message: 'Vui lòng chọn quận/huyện' }]}
+                          >
+                            <Select
+                              placeholder="Chọn quận/huyện"
+                              onChange={handleDistrictChange}
+                              showSearch
+                              optionFilterProp="children"
+                              disabled={!districts.length}
+                              size="large"
+                            >
+                              {districts.map((district) => (
+                                <Option key={district.code} value={district.code}>
+                                  {district.name}
+                                </Option>
+                              ))}
+                            </Select>
+                          </Form.Item>
+                        </Col>
+                        <Col xs={24} md={8}>
+                          <Form.Item
+                            label={
+                              <span>
+                                <EnvironmentOutlined style={{ marginRight: '4px' }} />
+                                Xã/Phường
+                              </span>
+                            }
+                            name="wardCode"
+                            rules={[{ required: true, message: 'Vui lòng chọn xã/phường' }]}
+                          >
+                            <Select
+                              placeholder="Chọn xã/phường"
+                              showSearch
+                              optionFilterProp="children"
+                              disabled={!wards.length}
+                              size="large"
+                            >
+                              {wards.map((ward) => (
+                                <Option key={ward.code} value={ward.code}>
+                                  {ward.name}
+                                </Option>
+                              ))}
+                            </Select>
+                          </Form.Item>
+                        </Col>
+                      </Row>
+                    </>
+                  )}
 
                   <Divider />
 
@@ -328,7 +393,7 @@ const CheckoutPage = () => {
                     </Select>
                   </Form.Item>
 
-                  <Form.Item label={
+                  <Form.Item name="notes" label={
                     <span>
                       <HomeOutlined style={{ marginRight: '4px' }} />
                       Ghi chú
@@ -361,7 +426,6 @@ const CheckoutPage = () => {
             </Card>
           </Col>
 
-          {/* Cột phải: Tóm tắt giỏ hàng */}
           <Col xs={24} lg={8}>
             <Card 
               title={
