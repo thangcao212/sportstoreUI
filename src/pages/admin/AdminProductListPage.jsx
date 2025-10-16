@@ -11,6 +11,7 @@ import {
   Space,
   Popconfirm,
   Cascader,
+  Select, // 👈 Added: For brand selection
   message,
   Spin,
   Row,
@@ -23,14 +24,17 @@ import {
   Tag,
   Descriptions,
   Alert,
+  Image, // 👈 Added: Import Image for brand logo
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, ClearOutlined, EyeOutlined, EditOutlined, InfoCircleOutlined, ImportOutlined, FileExcelOutlined } from '@ant-design/icons';
 import { debounce } from 'lodash';
 import productService from '../../api/productService';
 import categoryService from '../../api/categoryService';
+import brandService from '../../api/brandService'; // 👈 Added: Import brandService
 
 const { Title } = Typography;
 const { Panel } = Collapse;
+const { Option } = Select; // 👈 Added: For brand Select
 
 const AdminProductListPage = () => {
   const [products, setProducts] = useState([]);
@@ -45,10 +49,12 @@ const AdminProductListPage = () => {
   const [searchForm] = Form.useForm();
 
   const [categories, setCategories] = useState([]);
+  const [brands, setBrands] = useState([]); // 👈 Added: State for brands
   const [fileList, setFileList] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [imagesToDelete, setImagesToDelete] = useState([]);
   const [sizes, setSizes] = useState([{ size: '', stockQuantity: 0 }]);
+  const [selectedBrand, setSelectedBrand] = useState(null); // 👈 Added: State for selected brand preview
 
   const { Text } = Typography;
 
@@ -61,6 +67,7 @@ const AdminProductListPage = () => {
   const [searchParams, setSearchParams] = useState({
     searchValue: '',
     categoryId: null,
+    brandId: null, // 👈 Added: Brand filter
     minPrice: null,
     maxPrice: null,
     minStock: null,
@@ -88,6 +95,7 @@ const AdminProductListPage = () => {
 
   useEffect(() => {
     fetchCategories();
+    fetchBrands(); // 👈 Added: Fetch brands on mount
   }, []);
 
   useEffect(() => {
@@ -104,6 +112,7 @@ const AdminProductListPage = () => {
         sort: 'id,asc',
         searchValue: searchParams.searchValue || undefined,
         categoryId: searchParams.categoryId || undefined,
+        brandId: searchParams.brandId || undefined, // 👈 Added: Pass brandId to API
         minPrice: searchParams.minPrice || undefined,
         maxPrice: searchParams.maxPrice || undefined,
         minStock: searchParams.minStock || undefined,
@@ -143,6 +152,21 @@ const AdminProductListPage = () => {
     }
   }, []);
 
+ // 👈 Thêm function
+const fetchBrands = useCallback(async () => {
+  try {
+    const res = await brandService.getAllBrandsNoPaging(); // Fetch all without paging
+    if (res && Array.isArray(res)) {
+      setBrands(res);
+    } else {
+      setBrands([]);
+    }
+  } catch (err) {
+    console.error('Fetch brands error:', err);
+    setBrands([]);
+  }
+}, []);
+
   // Tìm đường dẫn danh mục cho sản phẩm
   const findCategoryPath = useCallback((categoryId, allCategories) => {
     const path = [];
@@ -164,6 +188,7 @@ const AdminProductListPage = () => {
     setFileList([]);
     setImagesToDelete([]);
     setSizes([{ size: '', stockQuantity: 0 }]);
+    setSelectedBrand(null); // 👈 Reset selected brand
     setIsEditMode(false);
     setEditingProduct(null);
     setModalVisible(true);
@@ -181,7 +206,14 @@ const AdminProductListPage = () => {
       description: product.description,
       price: product.price,
       categoryId: categoryPath.length > 0 ? categoryPath : undefined,
+      brandId: product.brandId, // 👈 Added: Set brandId for edit
     });
+
+    // 👈 Set selected brand for preview
+    if (product.brandId) {
+      const brand = brands.find(b => b.id === product.brandId);
+      setSelectedBrand(brand || null);
+    }
 
     if (product.images && Array.isArray(product.images)) {
       const initialFileList = product.images.map((img, index) => ({
@@ -205,7 +237,17 @@ const AdminProductListPage = () => {
 
     setImagesToDelete([]);
     setModalVisible(true);
-  }, [form, categories, findCategoryPath]);
+  }, [form, categories, findCategoryPath, brands]);
+
+  // 👈 Added: Handle brand change to update preview
+  const handleBrandChange = useCallback((value, option) => {
+    if (value) {
+      const brand = brands.find(b => b.id === value);
+      setSelectedBrand(brand || null);
+    } else {
+      setSelectedBrand(null);
+    }
+  }, [brands]);
 
   // Xử lý gửi form (tạo hoặc cập nhật sản phẩm)
   const handleSubmit = useCallback(async (values) => {
@@ -243,6 +285,11 @@ const AdminProductListPage = () => {
         ? values.categoryId[values.categoryId.length - 1]
         : values.categoryId;
       formData.append('categoryId', selectedCategoryId);
+
+      // 👈 Added: Append brandId
+      if (values.brandId) {
+        formData.append('brandId', values.brandId);
+      }
 
       imagesToDelete.forEach((imageId) => {
         formData.append('imageIdsToDelete', imageId);
@@ -299,6 +346,7 @@ const AdminProductListPage = () => {
       setSearchParams({
         searchValue: values.searchValue || '',
         categoryId: Array.isArray(values.categoryId) ? values.categoryId[values.categoryId.length - 1] : null,
+        brandId: values.brandId || null, // 👈 Added: Set brandId
         minPrice: values.minPrice || null,
         maxPrice: values.maxPrice || null,
         minStock: values.minStock || null,
@@ -315,6 +363,7 @@ const AdminProductListPage = () => {
     setSearchParams({
       searchValue: '',
       categoryId: null,
+      brandId: null, // 👈 Added: Reset brandId
       minPrice: null,
       maxPrice: null,
       minStock: null,
@@ -426,6 +475,27 @@ const AdminProductListPage = () => {
       ellipsis: true,
       width: 150,
       render: (text) => <Tooltip title={text}><span>{text || '—'}</span></Tooltip>,
+    },
+    // 👈 Updated: Brand column with logo
+    {
+      title: 'Thương hiệu',
+      dataIndex: 'brandName',
+      width: 150,
+      render: (brandName, record) => (
+        <Space>
+          {record.brandLogoUrl && (
+            <Image
+              src={record.brandLogoUrl}
+              width={24}
+              height={24}
+              preview={false}
+              fallback="https://via.placeholder.com/24x24?text=?"
+              style={{ borderRadius: '4px' }}
+            />
+          )}
+          {brandName ? <Tag color="blue">{brandName}</Tag> : <span style={{ color: '#ccc' }}>--</span>}
+        </Space>
+      ),
     },
     {
       title: 'Giá',
@@ -605,6 +675,36 @@ const AdminProductListPage = () => {
                           style={{ width: '100%' }}
                           displayRender={(labels) => labels.join(' / ')}
                         />
+                      </Form.Item>
+                    </Col>
+                    {/* 👈 Added: Brand filter Select */}
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item name="brandId" label="Thương hiệu">
+                        <Select
+                          placeholder="Chọn thương hiệu"
+                          allowClear
+                          showSearch
+                          filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+                          style={{ width: '100%' }}
+                        >
+                          {brands.map((brand) => (
+                            <Option key={brand.id} value={brand.id} label={brand.name}>
+                              <Space size="small">
+                                {brand.logoUrl && (
+                                  <Image
+                                    src={brand.logoUrl}
+                                    width={16}
+                                    height={16}
+                                    preview={false}
+                                    fallback="https://via.placeholder.com/16x16?text=?"
+                                    style={{ borderRadius: '2px' }}
+                                  />
+                                )}
+                                <span>{brand.name}</span>
+                              </Space>
+                            </Option>
+                          ))}
+                        </Select>
                       </Form.Item>
                     </Col>
                     <Col xs={24} sm={12} lg={6}>
@@ -797,22 +897,78 @@ const AdminProductListPage = () => {
                 </Form.Item>
               </Col>
             </Row>
+            <Row gutter={24}>
+              <Col span={12}>
+              <Form.Item
+  name="brandId"
+  label="Thương hiệu"
+  rules={[{ required: true, message: 'Vui lòng chọn thương hiệu!' }]}
+>
+  <Select
+    placeholder="Chọn thương hiệu"
+    allowClear
+    showSearch
+    onChange={handleBrandChange} // 👈 Added: Handle change for preview
+    filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+    style={{ width: '100%' }}
+  >
+    {brands.map((brand) => (
+      <Option key={brand.id} value={brand.id} label={brand.name}>
+        <Space size="small">
+          {brand.logoUrl && (
+            <Image
+              src={brand.logoUrl}
+              width={16}
+              height={16}
+              preview={false}
+              fallback="https://via.placeholder.com/16x16?text=?"
+              style={{ borderRadius: '2px' }}
+            />
+          )}
+          <span>{brand.name}</span>
+        </Space>
+      </Option>
+    ))}
+  </Select>
+</Form.Item>
+                {/* 👈 Added: Brand preview below Select */}
+                {selectedBrand && (
+                  <div style={{ marginTop: 8, padding: 8, background: '#f5f5f5', borderRadius: 4 }}>
+                    <Space>
+                      {selectedBrand.logoUrl && (
+                        <Image
+                          src={selectedBrand.logoUrl}
+                          width={24}
+                          height={24}
+                          preview={false}
+                          fallback="https://via.placeholder.com/24x24?text=?"
+                          style={{ borderRadius: '4px' }}
+                        />
+                      )}
+                      <Tag color="blue">{selectedBrand.name}</Tag>
+                    </Space>
+                  </div>
+                )}
+              </Col>
+              <Col span={12}>
+                <Form.Item
+                  name="categoryId"
+                  label="Danh mục"
+                  rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
+                >
+                  <Cascader
+                    options={cascaderOptions}
+                    placeholder="Chọn danh mục"
+                    changeOnSelect
+                    allowClear
+                    style={{ width: '100%' }}
+                    displayRender={(labels) => labels.join(' / ')}
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
             <Form.Item name="description" label="Mô tả">
               <Input.TextArea rows={3} placeholder="Nhập mô tả sản phẩm" />
-            </Form.Item>
-            <Form.Item
-              name="categoryId"
-              label="Danh mục"
-              rules={[{ required: true, message: 'Vui lòng chọn danh mục!' }]}
-            >
-              <Cascader
-                options={cascaderOptions}
-                placeholder="Chọn danh mục"
-                changeOnSelect
-                allowClear
-                style={{ width: '100%' }}
-                displayRender={(labels) => labels.join(' / ')}
-              />
             </Form.Item>
             <Form.Item label={
               <Space>

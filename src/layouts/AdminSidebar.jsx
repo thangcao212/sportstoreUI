@@ -6,7 +6,7 @@ import {
   AppstoreOutlined,
   TagsOutlined,
   ShoppingCartOutlined,
-  UserOutlined,
+  UserOutlined,TrademarkOutlined
 } from '@ant-design/icons';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -44,12 +44,20 @@ const AdminSidebar = () => {
         <Menu.Item key="/admin/categories" icon={<TagsOutlined />}>
           <Link to="/admin/categories">Danh mục</Link>
         </Menu.Item>
+         <Menu.Item key="/admin/brands" icon={<TrademarkOutlined />}>
+          <Link to="/admin/brands">Thương hiệu</Link>
+        </Menu.Item>
         <Menu.Item key="/admin/orders" icon={<ShoppingCartOutlined />}>
           <Link to="/admin/orders">Đơn hàng</Link>
         </Menu.Item>
         <Menu.Item key="/admin/users" icon={<UserOutlined />}>
           <Link to="/admin/users">Người dùng</Link>
         </Menu.Item>
+        <Menu.Item key="/admin/coupons" icon={<TagsOutlined />}>
+          <Link to="/admin/coupons">Mã giảm giá</Link>
+        </Menu.Item>
+        
+      
       </Menu>
     </Sider>
   );
