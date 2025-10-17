@@ -23,7 +23,6 @@ import {
   Tooltip,
   Alert,
   Steps,
-  Upload, // NEW: For Excel import
 } from "antd";
 import {
   EyeOutlined,
@@ -42,8 +41,6 @@ import {
   HomeOutlined, // NEW: Icon for delivered
   CheckOutlined, // NEW: Icon for completed
   CloseCircleOutlined, // NEW: Icon for canceled
-  ImportOutlined, // NEW: Icon for import
-  FileExcelOutlined, // NEW: Icon for Excel
 } from "@ant-design/icons";
 import adminOrderService from "../../api/admin/adminOrderService";
 import dayjs from "dayjs";
@@ -68,7 +65,6 @@ const AdminOrderListPage = () => {
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
   const [isStatusModalVisible, setIsStatusModalVisible] = useState(false);
   const [isTrackingModalVisible, setIsTrackingModalVisible] = useState(false);
-  const [isImportModalVisible, setIsImportModalVisible] = useState(false); // NEW: State for import modal
   const [formSearch] = Form.useForm();
   const [formStatus] = Form.useForm();
   const [formTracking] = Form.useForm();
@@ -86,7 +82,6 @@ const AdminOrderListPage = () => {
   const [trackingError, setTrackingError] = useState("");
   const [processingError, setProcessingError] = useState("");
   const [codPaymentError, setCodPaymentError] = useState("");
-  const [importError, setImportError] = useState(""); // NEW: Error for import
 
   // Status steps and possibles
   const [statusSteps, setStatusSteps] = useState([]);
@@ -398,23 +393,6 @@ const AdminOrderListPage = () => {
     fetchOrders({}, 1, pagination.pageSize);
   };
 
-  // NEW: Handle Excel import
-  const handleImportExcel = async ({ file }) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    try {
-      const res = await adminOrderService.importOrdersFromExcel(formData);
-      message.success(`Import thành công ${res.importedCount || 0} đơn hàng.`);
-      setImportError("");
-      setIsImportModalVisible(false);
-      fetchOrders(); // Refresh table
-    } catch (err) {
-      const errorMsg = err.response?.data?.message || err.message || "Import thất bại";
-      setImportError(errorMsg);
-      console.error("Import error:", err);
-    }
-  };
-
   // Show detail modal
   const showDetailModal = async (order) => {
     try {
@@ -518,6 +496,11 @@ const AdminOrderListPage = () => {
   const formatDate = (date) => {
     if (!date) return "—";
     return dayjs(date).format("DD/MM/YYYY HH:mm");
+  };
+
+  // Format currency
+  const formatCurrency = (amount) => {
+    return amount ? `${amount.toLocaleString("vi-VN")} đ` : "0 đ";
   };
 
   // Columns - FIXED: Use deliveryAddress for snapshot (immutable address at order creation)
@@ -648,12 +631,6 @@ const AdminOrderListPage = () => {
     setIsTrackingModalVisible(true);
   };
 
-  // NEW: Show import modal
-  const showImportModal = () => {
-    setImportError("");
-    setIsImportModalVisible(true);
-  };
-
   // Current step for Steps
   const currentStep = statusSteps.length > 0 ? statusSteps.findIndex(step => {
     const statusKey = Object.keys(orderStatusMap).find(key => orderStatusMap[key] === step.title);
@@ -672,20 +649,6 @@ const AdminOrderListPage = () => {
            selectedOrder?.paymentStatus === "PENDING";
   };
 
-  // NEW: Upload props for Excel import
-  const importUploadProps = {
-    name: "file",
-    multiple: false,
-    accept: ".xlsx,.xls",
-    beforeUpload: handleImportExcel,
-    maxCount: 1,
-    showUploadList: {
-      showDownloadIcon: true,
-      showRemoveIcon: true,
-    },
-    fileList: [], // Controlled, reset on close
-  };
-
   return (
     <div style={{ padding: 24, background: "#f0f2f5", minHeight: "100vh" }}>
       <Row gutter={24}>
@@ -701,13 +664,6 @@ const AdminOrderListPage = () => {
             }
             extra={
               <Space>
-                <Button
-                  icon={<ImportOutlined />} // NEW: Import button
-                  onClick={showImportModal}
-                  size="small"
-                >
-                  Import Excel
-                </Button>
                 <Button
                   icon={<ReloadOutlined />}
                   onClick={() => fetchOrders()}
@@ -934,131 +890,139 @@ const AdminOrderListPage = () => {
         </Col>
       </Row>
 
-      {/* NEW: Import Excel Modal */}
-      <Modal
-        title={
-          <Space>
-            <FileExcelOutlined style={{ fontSize: 20, color: "#52c41a" }} />
-            <Title level={5} style={{ margin: 0 }}>Import đơn hàng từ Excel</Title>
-          </Space>
-        }
-        open={isImportModalVisible}
-        onCancel={() => {
-          setIsImportModalVisible(false);
-          setImportError("");
-        }}
-        footer={[
-          <Button key="cancel" onClick={() => setIsImportModalVisible(false)}>
-            Hủy
-          </Button>,
-        ]}
-        width={600}
-      >
-        <Alert
-          message="Hướng dẫn"
-          description={
-            <Space direction="vertical" style={{ width: "100%" }}>
-              <Text>Chỉ chấp nhận file .xlsx hoặc .xls, kích thước <Text strong>&lt; 10MB</Text>.</Text>
-              <Text>Cột bắt buộc: Mã đơn, Tên khách, Email, Địa chỉ, Tổng tiền, Trạng thái, Ngày tạo.</Text>
-              <Text type="secondary">Sau khi import, hệ thống sẽ tự động cập nhật và làm mới danh sách.</Text>
-            </Space>
-          }
-          type="info"
-          showIcon
-          style={{ marginBottom: 16 }}
-        />
-        <Upload.Dragger {...importUploadProps}>
-          <Space direction="vertical" style={{ width: "100%", textAlign: "center" }}>
-            <FileExcelOutlined style={{ fontSize: 48, color: "#52c41a" }} />
-            <Title level={4}>Nhấp hoặc kéo thả file Excel vào đây</Title>
-            <Text type="secondary">Hỗ trợ .xlsx, .xls</Text>
-          </Space>
-        </Upload.Dragger>
-        {importError && (
-          <Alert
-            message="Lỗi import"
-            description={importError}
-            type="error"
-            showIcon
-            style={{ marginTop: 16 }}
-          />
-        )}
-      </Modal>
-
-      {/* Detail Modal - FIXED: Use deliveryAddress for snapshot display */}
+      {/* Detail Modal - UPDATED: Full info with financial breakdown, label, street, fullAddress */}
       <Modal
         title={<Title level={4}>Chi tiết đơn hàng #{selectedOrder?.orderId}</Title>}
         open={isDetailModalVisible}
         onCancel={() => setIsDetailModalVisible(false)}
         footer={null}
-        width={1000}
+        width={1200}
         bodyStyle={{ padding: "24px" }}
       >
         {selectedOrder && (
           <>
             <Row gutter={24}>
+              {/* UPDATED: Left column - Order & Financial Summary */}
               <Col span={12}>
-                <Card title="Thông tin cơ bản" size="small" bordered={false}>
+                <Card title="Tóm tắt đơn hàng" size="small" bordered={false}>
                   <Space direction="vertical" size="small" style={{ display: "flex" }}>
-                    <div><Text strong>Khách hàng:</Text> <Text>{selectedOrder.recipientName || "—"}</Text></div>
-                    <div><Text strong>Email:</Text> <Text type="secondary">{selectedOrder.user?.email || "—"}</Text></div>
-                    <div><Text strong>Tổng tiền:</Text> <Text strong style={{ color: "#1890ff" }}>{selectedOrder.totalAmount?.toLocaleString("vi-VN") || 0} đ</Text></div>
-                    <div><Text strong>Trạng thái:</Text> <Tag color={getStatusColor(selectedOrder.status)}>{getVietnameseStatus(selectedOrder.status)}</Tag></div>
-                    <div><Text strong>Tracking:</Text> <Text type="success">{selectedOrder.trackingNumber || "Chưa có"}</Text></div>
-                    <div><Text strong>Phương thức TT:</Text> <Text>{getVietnamesePaymentMethod(selectedOrder.paymentMethod) || "—"}</Text></div>
-                    <div><Text strong>Trạng thái TT:</Text> <Text>{getVietnameseStatus(selectedOrder.paymentStatus, "payment")}</Text></div>
-                  </Space>
-                </Card>
-              </Col>
-              <Col span={12}>
-                <Card title="Thông tin giao hàng" size="small" bordered={false}>
-                  <Space direction="vertical" size="small" style={{ display: "flex" }}>
+                    <div><Text strong>Mã đơn:</Text> <Text>{selectedOrder.orderId}</Text></div>
                     <div><Text strong>Ngày tạo:</Text> <Text>{formatDate(selectedOrder.orderDate)}</Text></div>
-                    <div><Text strong>Địa chỉ:</Text> <Text ellipsis title={selectedOrder.deliveryAddress}>{selectedOrder.deliveryAddress || "—"}</Text></div> {/* FIXED: Use deliveryAddress snapshot */}
+                    <div><Text strong>Trạng thái:</Text> <Tag color={getStatusColor(selectedOrder.status)}>{getVietnameseStatus(selectedOrder.status)}</Tag></div>
+                    <div><Text strong>Phương thức TT:</Text> <Text>{getVietnamesePaymentMethod(selectedOrder.paymentMethod)}</Text></div>
+                    <div><Text strong>Trạng thái TT:</Text> <Tag color={getStatusColor(selectedOrder.paymentStatus, "payment")}>{getVietnameseStatus(selectedOrder.paymentStatus, "payment")}</Tag></div>
+                    <div><Text strong>Tracking:</Text> <Text type={selectedOrder.trackingNumber ? "success" : "secondary"}>{selectedOrder.trackingNumber || "Chưa có"}</Text></div>
+                    <div><Text strong>Label địa chỉ:</Text> <Text>{selectedOrder.label || "—"}</Text></div>
                     <div><Text strong>Ghi chú:</Text> <Text type="secondary">{selectedOrder.notes || "Không có"}</Text></div>
                   </Space>
                 </Card>
-              </Col>
-              <Col span={24}>
-                <Card title="Danh sách sản phẩm" size="small" bordered={false}>
-                  {selectedOrder.items?.length > 0 ? (
-                    <Row gutter={16}>
-                      {selectedOrder.items.map((item) => (
-                        <Col xs={24} sm={12} md={8} key={item.orderItemId}>
-                          <Card
-                            cover={
-                              <Image
-                                src={item.productImageUrl || "https://via.placeholder.com/200x150"}
-                                alt={item.productName}
-                                style={{ height: 150, objectFit: "cover" }}
-                              />
-                            }
-                            size="small"
-                          >
-                            <Card.Meta
-                              title={<Text strong>{item.productName}</Text>}
-                              description={
-                                <Space direction="vertical" size={0} style={{ display: "flex", fontSize: "12px" }}>
-                                  <Text type="secondary">Số lượng: {item.quantity}</Text>
-                                  <Text type="secondary">Giá: {item.price?.toLocaleString("vi-VN") || 0} đ</Text>
-                                  <Text type="secondary">Kích thước: {item.size || "—"}</Text>
-                                </Space>
-                              }
-                            />
-                          </Card>
-                        </Col>
-                      ))}
-                    </Row>
-                  ) : (
-                    <Text type="secondary">Không có sản phẩm</Text>
-                  )}
+
+                {/* NEW: Financial Breakdown Card */}
+                <Card title="Tài chính" size="small" bordered={false} style={{ marginTop: 16 }}>
+                  <Space direction="vertical" size="small" style={{ display: "flex" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <Text>Tạm tính:</Text> <Text>{formatCurrency(selectedOrder.originalTotalAmount)}</Text>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "space-between" }}>
+                      <Text>Phí ship:</Text> <Text>{formatCurrency(selectedOrder.shippingFee)}</Text>
+                    </div>
+                    {selectedOrder.couponCode && (
+                      <div style={{ display: "flex", justifyContent: "space-between", color: "#52c41a" }}>
+                        <Text>Mã giảm: {selectedOrder.couponCode}</Text> <Text strong>-{formatCurrency(selectedOrder.discountAmount)}</Text>
+                      </div>
+                    )}
+                    <Divider style={{ margin: "8px 0" }} />
+                    <div style={{ display: "flex", justifyContent: "space-between", fontWeight: "bold", fontSize: "16px", color: "#1890ff" }}>
+                      <Text>Tổng tiền:</Text> <Text strong>{formatCurrency(selectedOrder.totalAmount)}</Text>
+                    </div>
+                  </Space>
                 </Card>
               </Col>
+
+              {/* UPDATED: Middle column - Customer Info */}
+              <Col span={12}>
+                <Card title="Thông tin khách hàng" size="small" bordered={false}>
+                  <Space direction="vertical" size="small" style={{ display: "flex" }}>
+                    <div><Text strong>Tên người nhận:</Text> <Text>{selectedOrder.recipientName || "—"}</Text></div>
+                    <div><Text strong>SĐT:</Text> <Text>{selectedOrder.phone || "—"}</Text></div>
+                    <div><Text strong>Email:</Text> <Text type="secondary">{selectedOrder.user?.email || "—"}</Text></div>
+                    <div><Text strong>User ID:</Text> <Text>{selectedOrder.user?.userId || "—"}</Text></div>
+                  </Space>
+                </Card>
+
+                {/* UPDATED: Delivery Address Card with street/fullAddress */}
+                <Card title="Địa chỉ giao hàng" size="small" bordered={false} style={{ marginTop: 16 }}>
+                  <Space direction="vertical" size="small" style={{ display: "flex" }}>
+                    {/* <div><Text strong>Địa chỉ chi tiết:</Text> <Text>{selectedOrder.street || "—"}</Text></div> */}
+                    <div><Text strong>Địa chỉ đầy đủ:</Text> <Tooltip title={selectedOrder.fullAddress}><Text ellipsis>{selectedOrder.fullAddress || "—"}</Text></Tooltip></div>
+                    {/* <div><Text strong>Snapshot giao hàng:</Text> <Tooltip title={selectedOrder.deliveryAddress}><Text ellipsis type="secondary">{selectedOrder.deliveryAddress || "—"}</Text></Tooltip></div> */}
+                  </Space>
+                </Card>
+              </Col>
+
+              {/* UPDATED: Right column - Payment/QR if SEPAY */}
+              {/* <Col span={8}>
+                <Card title="Thông tin thanh toán" size="small" bordered={false}>
+                  <Space direction="vertical" size="small" style={{ display: "flex" }}>
+                    {selectedOrder.paymentMethod === "SEPAY" && selectedOrder.qrCodeUrl && (
+                      <>
+                        <div><Text strong>QR Code:</Text></div>
+                        <Image src={selectedOrder.qrCodeUrl} width={150} preview={false} />
+                        <div><Text strong>Thông tin TK:</Text></div>
+                        {selectedOrder.bankInfo && Object.entries(selectedOrder.bankInfo).map(([key, value]) => (
+                          <div key={key}><Text type="secondary">{key}: {value}</Text></div>
+                        ))}
+                      </>
+                    )}
+                    {selectedOrder.paymentMethod === "SEPAY" && !selectedOrder.qrCodeUrl && (
+                      <Alert message="Không có thông tin QR (đơn đã xử lý)" type="info" />
+                    )}
+                  </Space>
+                </Card>
+              </Col> */}
             </Row>
+
+            {/* UPDATED: Full width Items Card */}
+            <Col span={24} style={{ marginTop: 24 }}>
+              <Card title="Danh sách sản phẩm" size="small" bordered={false}>
+                {selectedOrder.items?.length > 0 ? (
+                  <Row gutter={16}>
+                    {selectedOrder.items.map((item) => (
+                      <Col xs={24} sm={12} md={8} key={item.orderItemId}>
+                        <Card
+                          cover={
+                            <Image
+                              src={item.productImageUrl || "https://via.placeholder.com/200x150"}
+                              alt={item.productName}
+                              style={{ height: 150, objectFit: "cover" }}
+                            />
+                          }
+                          size="small"
+                        >
+                          <Card.Meta
+                            title={<Text strong>{item.productName}</Text>}
+                            description={
+                              <Space direction="vertical" size={0} style={{ display: "flex", fontSize: "12px" }}>
+                                <Text type="secondary">Số lượng: {item.quantity}</Text>
+                                <Text type="secondary">Giá: {formatCurrency(item.price)}</Text>
+                                <Text type="secondary">Kích thước: {item.size || "—"}</Text>
+                                <Text type="secondary">Product ID: {item.productId}</Text>
+                              </Space>
+                            }
+                          />
+                        </Card>
+                      </Col>
+                    ))}
+                  </Row>
+                ) : (
+                  <Text type="secondary">Không có sản phẩm</Text>
+                )}
+              </Card>
+            </Col>
 
             {/* Action Buttons for COD */}
             {shouldShowConfirmProcessing() && (
-              <Row gutter={24}>
+              <Row gutter={24} style={{ marginTop: 24 }}>
                 <Col span={24}>
                   <Card title="Hành động nhanh (COD)" size="small" bordered={false}>
                     <Space>
@@ -1084,7 +1048,7 @@ const AdminOrderListPage = () => {
               </Row>
             )}
             {shouldShowConfirmCodPayment() && (
-              <Row gutter={24}>
+              <Row gutter={24} style={{ marginTop: 24 }}>
                 <Col span={24}>
                   <Card title="Hành động nhanh (COD)" size="small" bordered={false}>
                     <Space>
@@ -1113,7 +1077,7 @@ const AdminOrderListPage = () => {
         )}
       </Modal>
 
-      {/* Status Modal with Dynamic Steps - OPTIMIZED: Icons, descriptions, current highlight, larger Select */}
+      {/* Status Modal with Dynamic Steps - UPDATED: Smaller width=800 */}
       <Modal
         title={
           <Space>
@@ -1130,8 +1094,8 @@ const AdminOrderListPage = () => {
         okText="Cập nhật"
         okType="primary"
         cancelText="Hủy"
-        width={1200} // UPDATED: Larger modal for bigger steps
-        bodyStyle={{ padding: "40px" }} // Increased padding
+        width={800} // 👈 UPDATED: Smaller modal
+        bodyStyle={{ padding: "24px" }} // 👈 Reduced padding for compactness
       >
         {/* NEW: Clear current status indicator */}
         {selectedOrder && (
@@ -1148,7 +1112,7 @@ const AdminOrderListPage = () => {
             }
             type="info"
             showIcon
-            style={{ marginBottom: 24 }}
+            style={{ marginBottom: 16 }} // 👈 Reduced margin
           />
         )}
 
@@ -1159,13 +1123,13 @@ const AdminOrderListPage = () => {
             description="Khi chọn 'Hoàn thành', hệ thống sẽ tự động xác nhận thanh toán COD (chuyển sang Đã thanh toán)."
             type="warning"
             showIcon
-            style={{ marginBottom: 24 }}
+            style={{ marginBottom: 16 }} // 👈 Reduced margin
           />
         )}
 
         {/* OPTIMIZED: Dynamic Steps with icons and descriptions, enhanced spacing, colors, and animation */}
         {statusSteps.length > 0 && (
-          <div style={{ marginBottom: 40, padding: "20px", background: "#fafafa", borderRadius: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.05)" }}>
+          <div style={{ marginBottom: 24, padding: "16px", background: "#fafafa", borderRadius: 8, boxShadow: "0 1px 4px rgba(0,0,0,0.05)" }}> {/* 👈 Compact styling */}
             <Steps 
               current={currentStep} 
               items={statusSteps.map((step, index) => {
@@ -1178,7 +1142,7 @@ const AdminOrderListPage = () => {
                 return {
                   title: (
                     <div style={{ 
-                      fontSize: "16px", // Larger font for better visibility
+                      fontSize: "14px", // 👈 Slightly smaller font
                       fontWeight: index === currentStep ? "bold" : "normal",
                       color: titleColor,
                       textShadow: index === currentStep ? `0 0 3px ${stepColor}40` : "none", // Subtle glow for current
@@ -1187,17 +1151,17 @@ const AdminOrderListPage = () => {
                     </div>
                   ),
                   icon: index < currentStep 
-                    ? <CheckOutlined style={{ color: iconColor, fontSize: "18px" }} /> 
-                    : React.cloneElement(step.icon, { style: { color: iconColor, fontSize: "18px" } }),
+                    ? <CheckOutlined style={{ color: iconColor, fontSize: "16px" }} />  // 👈 Smaller icon
+                    : React.cloneElement(step.icon, { style: { color: iconColor, fontSize: "16px" } }),
                   description: (
                     <div style={{ 
-                      fontSize: "14px", 
+                      fontSize: "12px",  // 👈 Smaller desc
                       color: descColor,
-                      marginTop: "4px",
-                      padding: "8px 12px",
+                      marginTop: "2px",
+                      padding: "4px 8px",  // 👈 Compact padding
                       background: index === currentStep ? `${stepColor}10` : "transparent",
-                      borderRadius: "6px",
-                      borderLeft: `3px solid ${index === currentStep ? stepColor : (index < currentStep ? "#52c41a" : "transparent")}`,
+                      borderRadius: "4px",
+                      borderLeft: `2px solid ${index === currentStep ? stepColor : (index < currentStep ? "#52c41a" : "transparent")}`,  // 👈 Thinner border
                     }}>
                       {step.description}
                     </div>
@@ -1205,12 +1169,12 @@ const AdminOrderListPage = () => {
                   status: index < currentStep ? 'finish' : (index === currentStep ? 'process' : 'wait'),
                 };
               })} 
-              size="default" // Default for larger items
+              size="small" // 👈 Smaller steps
               labelPlacement="vertical" // Vertical layout for more space between steps
               style={{ 
                 margin: "0 auto", 
-                maxWidth: "800px",
-                padding: "0 20px" // Add horizontal padding for centering
+                maxWidth: "600px",  // 👈 Narrower container
+                padding: "0 10px" // 👈 Reduced padding
               }} 
             />
           </div>
@@ -1227,10 +1191,10 @@ const AdminOrderListPage = () => {
             } 
             rules={[{ required: true }]}
           >
-            {/* UPDATED: Larger Select with large size */}
+            {/* UPDATED: Medium Select with middle size */}
             <Select 
               placeholder="Chọn trạng thái hợp lệ tiếp theo" 
-              size="large" // NEW: Larger size
+              size="middle" // 👈 Medium size
               style={{ width: "100%" }}
             >
               {possibleStatuses.map((status) => (
@@ -1311,11 +1275,11 @@ const AdminOrderListPage = () => {
         }
         /* Add spacing between steps */
         .ant-steps-item {
-          margin-bottom: 24px !important; /* Increased vertical spacing */
-          padding: 0 16px !important; /* Horizontal padding for separation */
+          margin-bottom: 16px !important; /* 👈 Reduced vertical spacing for compactness */
+          padding: 0 12px !important; /* 👈 Reduced horizontal padding */
         }
         .ant-steps-item-tail {
-          padding: 0 20px !important; /* Wider tail for visual distance */
+          padding: 0 16px !important; /* 👈 Slightly narrower tail */
         }
         /* Keyframes for subtle animations */
         @keyframes pulse {
@@ -1327,13 +1291,13 @@ const AdminOrderListPage = () => {
           from { box-shadow: 0 0 3px rgba(24, 144, 255, 0.3); } /* Subtle glow, lighter */
           to { box-shadow: 0 0 8px rgba(24, 144, 255, 0.5); }
         }
-        /* Larger overall steps container for better visibility */
+        /* Smaller overall steps container for better visibility in compact modal */
         .ant-steps {
-          font-size: 16px !important;
+          font-size: 14px !important; /* 👈 Smaller font */
         }
         .ant-steps-item-description {
-          font-size: 14px !important;
-          line-height: 1.4 !important;
+          font-size: 12px !important; /* 👈 Smaller desc */
+          line-height: 1.3 !important;
         }
         /* Ensure icon colors are applied without full wrap */
         .ant-steps-item-icon .anticon {

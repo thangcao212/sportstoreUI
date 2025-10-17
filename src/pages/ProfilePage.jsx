@@ -258,6 +258,7 @@ const ProfilePage = () => {
     { title: 'Ngày đặt', dataIndex: 'orderDate', key: 'orderDate', render: (date) => date ? dayjs(date).format('DD/MM/YYYY') : '' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (status) => <Tag color="blue">{getVietnameseStatus(status)}</Tag> },
     { title: 'Tổng tiền', dataIndex: 'totalAmount', key: 'totalAmount', render: (amount) => amount ? `${amount.toLocaleString()} VNĐ` : '0 VNĐ' },
+
     { title: 'Hành động', key: 'actions', render: (_, record) => <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewOrder(record.orderId)}>Xem chi tiết</Button> },
   ];
 
@@ -407,8 +408,9 @@ const ProfilePage = () => {
           <Col span={12}>
             <Text strong>Trạng thái thanh toán:</Text> <Tag color={currentOrder.paymentStatus === 'PAID' ? 'success' : 'warning'}>{currentOrder.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}</Tag>
           </Col>
+          
           <Col span={12}>
-            <Text strong>Tổng tiền:</Text> {currentOrder.totalAmount?.toLocaleString() || 0} VNĐ
+            <Text strong>Tổng tiền cần thanh toán:</Text> {currentOrder.totalAmount?.toLocaleString() || 0} VNĐ
           </Col>
         </Row>
 

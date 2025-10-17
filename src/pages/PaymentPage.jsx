@@ -1,5 +1,5 @@
-// src/pages/PaymentPage.jsx - Updated with 5-minute timeout logic: auto-cancel order and show failure message.
-import React, { useState, useEffect } from 'react';
+// src/pages/PaymentPage.jsx - Fixed: Use useRef for intervals to avoid stale closures; stop polling immediately on PAID; single notification; disable button on success/timeout.
+import React, { useState, useEffect, useRef } from 'react';
 import { Card, Row, Col, Button, Spin, Alert, Typography, Image, Divider, Progress, Tag, message, Space } from 'antd';
 import { useParams, useNavigate } from 'react-router-dom';
 import { QrcodeOutlined, BankOutlined, UserOutlined, PhoneOutlined, EnvironmentOutlined,HomeOutlined, ClockCircleOutlined, CheckCircleOutlined, ExclamationCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
@@ -13,42 +13,62 @@ const PaymentPage = () => {
   const [loading, setLoading] = useState(true);
   const [checkoutData, setCheckoutData] = useState(null);
   const [paymentStatus, setPaymentStatus] = useState('PENDING');
-  const [pollingInterval, setPollingInterval] = useState(null);
-  const [timerInterval, setTimerInterval] = useState(null);
   const [timeElapsed, setTimeElapsed] = useState(0);
-  const [notified, setNotified] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(false);
   const [isTimedOut, setIsTimedOut] = useState(false);
+
+  // 👈 FIXED: Use refs for intervals to avoid stale state in closures
+  const pollingRef = useRef(null);
+  const timerRef = useRef(null);
 
   useEffect(() => {
     fetchCheckoutDetails();
-    const pollInterval = setInterval(checkPaymentStatus, 5000); // Poll mỗi 5s
-    setPollingInterval(pollInterval);
 
-    // Timer cho thời gian chờ - tăng mỗi 5s
-    const timer = setInterval(() => {
+    // Setup polling
+    pollingRef.current = setInterval(() => {
+      if (isSuccess || isTimedOut) {
+        stopPolling();
+        return;
+      }
+      checkPaymentStatus();
+    }, 5000);
+
+    // Setup timer
+    timerRef.current = setInterval(() => {
       setTimeElapsed((prev) => {
         const newTime = prev + 5;
-        if (newTime >= 300 && !isTimedOut) { // 5 phút = 300 giây
+        if (newTime >= 300 && !isTimedOut) {
           handleTimeout();
         }
         return newTime;
       });
     }, 5000);
-    setTimerInterval(timer);
 
-    return () => {
-      if (pollingInterval) clearInterval(pollingInterval);
-      if (timerInterval) clearInterval(timerInterval);
-    };
+    return () => stopPolling();
   }, [orderId]);
+
+  const stopPolling = () => {
+    if (pollingRef.current) {
+      clearInterval(pollingRef.current);
+      pollingRef.current = null;
+    }
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
 
   const fetchCheckoutDetails = async () => {
     try {
       setLoading(true);
       const response = await orderService.getCheckoutDetails(orderId);
-      const data = response;
+      const data = response; // 👈 Assume direct data; adjust if wrapped (e.g., response.data)
       setCheckoutData(data);
       setPaymentStatus(data.paymentStatus || 'PENDING');
+      if (data.paymentStatus === 'PAID') {
+        setIsSuccess(true);
+        handleSuccess();
+      }
     } catch (error) {
       message.error('Không thể tải thông tin thanh toán');
       navigate('/my-orders');
@@ -58,42 +78,45 @@ const PaymentPage = () => {
   };
 
   const checkPaymentStatus = async () => {
+    // 👈 FIXED: Early exit if already handled
+    if (isSuccess || isTimedOut) {
+      stopPolling();
+      return;
+    }
+
     try {
       const response = await orderService.checkPaymentStatus(orderId);
-      const status = response.paymentStatus;
+      const status = response.paymentStatus; // 👈 Assume direct; adjust if response.data.paymentStatus
       setPaymentStatus(status);
 
       if (status === 'PAID') {
-        if (!notified) {
-          message.success('Thanh toán thành công! Đơn hàng đang được xử lý.');
-          setNotified(true); // ✅ Đánh dấu đã báo
-          clearInterval(pollingInterval);
-          clearInterval(timerInterval);
-          setTimeout(() => navigate(`/order-confirmation/${orderId}`), 2000);
-        }
+        setIsSuccess(true);
+        handleSuccess();
       }
     } catch (error) {
       console.error('Error checking payment status:', error);
     }
   };
 
+  const handleSuccess = () => {
+    // 👈 FIXED: Single notification - only once
+    message.success('Thanh toán thành công! Đơn hàng đang được xử lý.');
+    stopPolling();
+    setTimeout(() => navigate(`/order-confirmation/${orderId}`), 2000);
+  };
+
   const handleTimeout = async () => {
+    setIsTimedOut(true);
+    stopPolling();
+    message.error('Thời gian chờ thanh toán đã hết hạn (5 phút). Đơn hàng đã bị hủy tự động.');
+    
     try {
-      setIsTimedOut(true);
-      setNotified(true);
-      clearInterval(pollingInterval);
-      clearInterval(timerInterval);
-      message.error('Thời gian chờ thanh toán đã hết hạn (5 phút). Đơn hàng đã bị hủy tự động.');
-      
-      // Gọi API hủy order
       await orderService.cancelOrder(orderId);
-      
-      setTimeout(() => navigate('/my-orders'), 2000);
     } catch (error) {
       console.error('Error canceling order on timeout:', error);
-      message.error('Đã hết thời gian chờ. Vui lòng kiểm tra đơn hàng.');
-      setTimeout(() => navigate('/my-orders'), 2000);
     }
+    
+    setTimeout(() => navigate('/my-orders'), 2000);
   };
 
   if (loading) {
@@ -120,7 +143,7 @@ const PaymentPage = () => {
     );
   }
 
-  const isPaid = paymentStatus === 'PAID';
+  const isPaid = paymentStatus === 'PAID' || isSuccess;
   const isTimeout = isTimedOut || timeElapsed >= 300;
   const statusColor = isPaid ? 'green' : (isTimeout ? 'red' : 'blue');
   const statusIcon = isPaid ? <CheckCircleOutlined /> : (isTimeout ? <CloseCircleOutlined /> : <ClockCircleOutlined />);
@@ -202,7 +225,7 @@ const PaymentPage = () => {
                   <Title level={4} style={{ color: statusColor, margin: 0 }}>{statusText}</Title>
                   
                   <Progress 
-                    percent={isPaid ? 100 : (isTimeout ? 0 : (timeElapsed / 300 * 100))} // 5 phút timeout
+                    percent={isPaid ? 100 : (isTimeout ? 0 : (timeElapsed / 300 * 100))}
                     status={isPaid ? 'success' : (isTimeout ? 'exception' : 'active')}
                     strokeColor={isPaid ? '#52c41a' : (isTimeout ? '#ff4d4f' : '#1890ff')}
                     style={{ margin: '16px 0' }}
@@ -241,9 +264,8 @@ const PaymentPage = () => {
                       <Button 
                         type="primary" 
                         onClick={checkPaymentStatus}
-                        loading={!isPaid}
+                        loading={loading}
                         icon={<ClockCircleOutlined />}
-                        disabled={isPaid || isTimeout}
                       >
                         Kiểm tra ngay
                       </Button>

@@ -21,6 +21,8 @@ const couponService = {
     return res.data;
   },
 
+ 
+
   getCouponById: async (id) => {
     const res = await api.get(`/api/coupons/${id}`);
     return res.data;
@@ -33,10 +35,10 @@ const couponService = {
     return res.data;
   },
 
-  applyCoupon: async (code, totalAmount) => {
-    const res = await api.post("/api/coupons/apply", { code, totalAmount });
-    return res.data;
-  },
+applyCoupon: async (code, totalAmount) => {
+  const res = await api.post("/api/coupons/apply", { code, orderTotal: totalAmount });
+  return res.data;
+},
 };
 
 export default couponService;
