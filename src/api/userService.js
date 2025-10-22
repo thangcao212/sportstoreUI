@@ -1,4 +1,4 @@
-// src/api/userService.js (Updated - uploadAvatar now accepts FormData directly, no manual header)
+// src/api/userService.js (Updated - Added chat APIs)
 import api from './axiosConfig';
 import { message } from 'antd';
 
@@ -40,7 +40,9 @@ const userService = {
   uploadAvatar: async (formData) => {
     try {
       // 👈 Fixed: Send FormData directly, no manual Content-Type (axios auto-sets with boundary)
-      const res = await api.post('/api/user/upload-avatar', formData);
+      const res = await api.post('/api/user/upload-avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' } // Optional: Explicit nếu cần
+      });
       return res;
     } catch (error) {
       message.error(error.message || 'Lỗi upload avatar');
@@ -148,6 +150,40 @@ const userService = {
       return res;
     } catch (error) {
       message.error(error.message || 'Lỗi xóa địa chỉ');
+      throw error;
+    }
+  },
+
+  // 👈 THÊM: Chat APIs (REST endpoints dưới /api/user)
+
+  /**
+   * Tạo hoặc lấy conversation chat với admin (POST /api/user/conversations)
+   * @returns {Promise<object>} Conversation object { id, user, createdAt, messages }
+   */
+  createConversation: async () => {
+    try {
+      const res = await api.post('/api/user/conversations');
+      message.success('Khởi tạo chat thành công'); // Optional: Notify user
+      return res;
+    } catch (error) {
+      message.error(error.message || 'Lỗi khởi tạo chat');
+      throw error;
+    }
+  },
+
+  /**
+   * Lấy lịch sử tin nhắn của conversation (GET /api/user/conversations/{id}/messages)
+   * @param {number} conversationId - ID của conversation
+   * @param {number} [page=0] - Trang hiện tại (mặc định 0)
+   * @param {number} [size=50] - Số lượng tin nhắn mỗi trang (mặc định 50)
+   * @returns {Promise<array>} List messages { id, content, sender, sentAt, isRead }
+   */
+  getMessages: async (conversationId, page = 0, size = 50) => {
+    try {
+      const res = await api.get(`/api/user/conversations/${conversationId}/messages?page=${page}&size=${size}`);
+      return res;
+    } catch (error) {
+      message.error(error.message || 'Lỗi tải tin nhắn');
       throw error;
     }
   },

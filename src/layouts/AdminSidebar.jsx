@@ -6,7 +6,8 @@ import {
   AppstoreOutlined,
   TagsOutlined,
   ShoppingCartOutlined,
-  UserOutlined,TrademarkOutlined
+  UserOutlined, TrademarkOutlined,MessageOutlined,
+  CommentOutlined  // 👈 Thêm icon cho Reviews (nếu có, hoặc dùng MessageOutlined)
 } from '@ant-design/icons';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -44,7 +45,7 @@ const AdminSidebar = () => {
         <Menu.Item key="/admin/categories" icon={<TagsOutlined />}>
           <Link to="/admin/categories">Danh mục</Link>
         </Menu.Item>
-         <Menu.Item key="/admin/brands" icon={<TrademarkOutlined />}>
+        <Menu.Item key="/admin/brands" icon={<TrademarkOutlined />}>
           <Link to="/admin/brands">Thương hiệu</Link>
         </Menu.Item>
         <Menu.Item key="/admin/orders" icon={<ShoppingCartOutlined />}>
@@ -56,9 +57,14 @@ const AdminSidebar = () => {
         <Menu.Item key="/admin/coupons" icon={<TagsOutlined />}>
           <Link to="/admin/coupons">Mã giảm giá</Link>
         </Menu.Item>
-        
-      
+        <Menu.Item key="/admin/reviews" icon={<CommentOutlined />}>
+          <Link to="/admin/reviews">Đánh giá</Link>
+        </Menu.Item>
+        <Menu.Item key="/admin/chats" icon={<MessageOutlined />}>
+  <Link to="/admin/chats">Chat hỗ trợ</Link>
+</Menu.Item>
       </Menu>
+      
     </Sider>
   );
 };

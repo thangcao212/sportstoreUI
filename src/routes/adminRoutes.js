@@ -8,6 +8,9 @@ import AdminOrderListPage from '../pages/admin/AdminOrderListPage';
 import AdminUserListPage from '../pages/admin/AdminUserListPage';
 import AdminCouponListPage from '../pages/admin/AdminCouponListPage';
 import AdminBrandListPage from '../pages/admin/AdminBrandListPage';
+import AdminReviewListPage from '../pages/admin/AdminReviewListPage';  // 👈 Import trang mới
+import AdminChatPage from '../pages/admin/AdminChatPage';
+
 // Import các trang khác chỉ dành cho Admin
 
 const adminRoutes = [
@@ -24,7 +27,9 @@ const adminRoutes = [
   { path: '/admin/users', element: <AdminUserListPage /> },
   // ... các route khác cho Admin
   { path: '/admin/coupons', element: <AdminCouponListPage /> },
-  {path: '/admin/brands', element: <AdminBrandListPage />}
+  {path: '/admin/brands', element: <AdminBrandListPage /> },
+  { path: '/admin/reviews', element: <AdminReviewListPage /> },  // 👈 Thêm route mới
+  { path: '/admin/chats', element: <AdminChatPage /> },
 ];
 
 export default adminRoutes;

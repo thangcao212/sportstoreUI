@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
-  Row, Col, Typography, Button, Image, message, Space, Radio, Spin, InputNumber, Breadcrumb, Tabs, Divider, Tooltip, Alert
+  Row, Col, Typography, Button, Image, message, Space, Radio, Spin, InputNumber, Breadcrumb, Tabs, Divider, Tooltip, Alert,
+  Rate, Upload, Form, Input, Card, Avatar, Collapse, Modal, Pagination, Empty
 } from 'antd';
-import { HeartOutlined, ShoppingOutlined, CarOutlined, MinusOutlined, PlusOutlined, InfoCircleOutlined } from '@ant-design/icons';
+import { HeartOutlined, ShoppingOutlined, CarOutlined, MinusOutlined, PlusOutlined, InfoCircleOutlined, StarFilled, UserOutlined, CameraOutlined, SendOutlined, MessageOutlined } from '@ant-design/icons';
 import productService from '../api/productService';
 import cartService from '../api/cartService';
+import reviewService from '../api/reviewService'; // NEW: Import reviewService
 import useAuth from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 
 const { Title, Text, Paragraph } = Typography;
 const { TabPane } = Tabs;
+const { Panel } = Collapse;
+const { TextArea } = Input;
+const { Dragger } = Upload;
 
 const ProductDetailPage = () => {
   const { id } = useParams();
@@ -20,12 +25,24 @@ const ProductDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [previewImage, setPreviewImage] = useState('');
   const [quantityError, setQuantityError] = useState('');
+  const [reviews, setReviews] = useState([]); // NEW: State for reviews
+  const [reviewsLoading, setReviewsLoading] = useState(false); // NEW: Loading for reviews
+  const [reviewPage, setReviewPage] = useState(0); // NEW: Pagination for reviews
+  const [reviewTotal, setReviewTotal] = useState(0); // NEW: Total reviews
+  const [showReviewForm, setShowReviewForm] = useState(false); // NEW: Modal for review form
+  const [form] = Form.useForm(); // NEW: Form for review submission
   const { isAuthenticated, setIntendedPath } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     fetchProduct();
   }, [id]);
+
+  useEffect(() => {
+    if (product?.id) {
+      fetchReviews(0); // NEW: Fetch reviews on product load
+    }
+  }, [product?.id]);
 
   const fetchProduct = async () => {
     setLoading(true);
@@ -44,6 +61,110 @@ const ProductDetailPage = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // NEW: Fetch reviews function
+  const fetchReviews = async (page = 0, size = 10) => {
+    setReviewsLoading(true);
+    try {
+      const apiRes = await reviewService.getReviewsByProduct(id, page, size);
+      setReviews(apiRes.data || []); // FIXED: apiRes.data.data for the list
+      setReviewTotal(apiRes.totalElements || 0); // FIXED: apiRes.data.totalElements
+    } catch (err) {
+      message.error('Không thể tải đánh giá sản phẩm.');
+      setReviews([]);
+    } finally {
+      setReviewsLoading(false);
+    }
+  };
+
+  // NEW: Handle review pagination
+  const handleReviewPageChange = (page) => {
+    setReviewPage(page - 1);
+    fetchReviews(page - 1);
+  };
+
+  // NEW: Handle submit review
+  const handleSubmitReview = async (values) => {
+    if (!isAuthenticated) {
+      message.warning('Vui lòng đăng nhập để đánh giá sản phẩm.');
+      navigate('/login');
+      return;
+    }
+
+    try {
+      const reviewData = {
+        productId: product.id,
+        rating: values.rating,
+        comment: values.comment,
+      };
+      // FIXED: Map fileList to originFileObj for upload
+      const imageFiles = values.images?.map(file => file.originFileObj).filter(Boolean) || [];
+      await reviewService.createReview(reviewData, imageFiles);
+      message.success('Đánh giá của bạn đã được gửi thành công!');
+      form.resetFields();
+      setShowReviewForm(false);
+      fetchReviews(0); // Refresh reviews
+    } catch (err) {
+      message.error(err.message || 'Lỗi khi gửi đánh giá.');
+    }
+  };
+
+  // NEW: Render review item without Comment component
+  const renderReviewItem = (reviewItem) => {
+    const { review, replies } = reviewItem;
+    return (
+      <Card key={review.id} style={{ marginBottom: '16px', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}>
+        <div>
+          <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: '12px' }}>
+            <Avatar icon={<UserOutlined />} style={{ background: '#E0CDB6', marginRight: '12px' }} />
+            <div style={{ flex: 1 }}>
+              <Text strong style={{ color: '#1a1a1a', display: 'block' }}>{review.userName}</Text>
+              <Space style={{ marginBottom: '8px' }}>
+                <Rate disabled defaultValue={review.rating} style={{ fontSize: '14px' }} />
+                <Text type="secondary" style={{ fontSize: '12px' }}>
+                  {new Date(review.createdAt).toLocaleDateString('vi-VN')}
+                </Text>
+              </Space>
+            </div>
+          </div>
+          <Paragraph style={{ marginBottom: '12px', color: '#434343' }}>{review.comment}</Paragraph>
+          {review.imageUrls && review.imageUrls.length > 0 && (
+            <Space wrap style={{ marginBottom: '12px' }}>
+              {review.imageUrls.map((url, idx) => (
+                <Image
+                  key={idx}
+                  src={url}
+                  width={80}
+                  style={{ borderRadius: '4px' }}
+                  preview={{ mask: <CameraOutlined style={{ color: 'white', fontSize: '16px' }} /> }}
+                />
+              ))}
+            </Space>
+          )}
+          {replies && replies.length > 0 && (
+            <Collapse ghost style={{ background: '#f8f9fa', marginTop: '12px' }}>
+              <Panel header={<Space><MessageOutlined /><Text>Phản hồi từ cửa hàng</Text></Space>} key="replies">
+                {replies.map((reply) => (
+                  <div key={reply.id} style={{ marginBottom: '12px', padding: '8px', background: '#fff', borderRadius: '4px' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: '4px' }}>
+                      <Avatar icon={<UserOutlined />} style={{ background: '#E0CDB6', marginRight: '8px' }} />
+                      <div style={{ flex: 1 }}>
+                        <Text strong style={{ color: '#E0CDB6', display: 'block' }}>Cửa hàng</Text>
+                      </div>
+                    </div>
+                    <Paragraph style={{ marginBottom: '4px', color: '#666' }}>{reply.content}</Paragraph>
+                    <Text type="secondary" style={{ fontSize: '12px' }}>
+                      {new Date(reply.createdAt).toLocaleDateString('vi-VN')}
+                    </Text>
+                  </div>
+                ))}
+              </Panel>
+            </Collapse>
+          )}
+        </div>
+      </Card>
+    );
   };
 
   const getSelectedStock = () => {
@@ -126,6 +247,10 @@ const ProductDetailPage = () => {
   );
 
   const currentSelectedSizeStock = getSelectedStock();
+  // FIXED: Compute average from loaded reviews (approximate, since paginated)
+  const averageRating = reviews.length > 0 
+    ? reviews.reduce((acc, r) => acc + r.review.rating, 0) / reviews.length 
+    : (product.averageRating || 0);
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px 16px', backgroundColor: '#fafafa', minHeight: '100vh' }}>
@@ -203,6 +328,14 @@ const ProductDetailPage = () => {
                 {product.price?.toLocaleString('vi-VN')} đ
               </Text>
               <Text style={{ fontSize: '14px', color: '#8c8c8c', textDecoration: 'line-through' }}>(Giá gốc: {((product.price * 1.1) || product.price)?.toLocaleString('vi-VN')} đ)</Text>
+            </div>
+
+            {/* NEW: Display average rating */}
+            <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '6px' }}>
+              <Rate disabled value={averageRating} style={{ fontSize: '16px', color: '#E0CDB6' }} />
+              <Text style={{ marginLeft: '8px', fontSize: '16px', fontWeight: 500, color: '#1a1a1a' }}>
+                {averageRating.toFixed(1)} ({reviewTotal} đánh giá)
+              </Text>
             </div>
 
             {product.sizes && product.sizes.length > 0 && (
@@ -407,7 +540,53 @@ const ProductDetailPage = () => {
                   </Row>
                 </div>
               </TabPane>
-              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Kích thước & Vừa vặn</span>} key="2">
+
+              {/* NEW: Reviews Tab */}
+              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Đánh giá ({reviewTotal})</span>} key="2">
+                <div style={{ padding: '32px 0' }}>
+                  {isAuthenticated && (
+                    <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#f8f9fa', borderRadius: '8px', border: '1px dashed #E0CDB6' }}>
+                      <Button
+                        type="primary"
+                        onClick={() => setShowReviewForm(true)}
+                        icon={<StarFilled />}
+                        style={{ background: '#E0CDB6', borderColor: '#E0CDB6', color: '#3D332A' }}
+                      >
+                        Viết đánh giá của bạn
+                      </Button>
+                    </div>
+                  )}
+                  {reviewsLoading ? (
+                    <Spin style={{ display: 'block', margin: '50px auto' }} tip="Đang tải đánh giá..." />
+                  ) : reviews.length > 0 ? (
+                    <>
+                      <div style={{ marginBottom: '24px' }}>
+                        {reviews.map(renderReviewItem)}
+                      </div>
+                      <div style={{ textAlign: 'center', padding: '24px 0' }}>
+                        <Pagination
+                          current={reviewPage + 1}
+                          total={reviewTotal}
+                          pageSize={10}
+                          onChange={handleReviewPageChange}
+                          showSizeChanger={false}
+                        />
+                      </div>
+                    </>
+                  ) : (
+                    <Empty
+                      description={
+                        <Space direction="vertical" style={{ textAlign: 'center' }}>
+                          <Text>Chưa có đánh giá nào cho sản phẩm này.</Text>
+                          {isAuthenticated && <Button onClick={() => setShowReviewForm(true)}>Viết đánh giá đầu tiên</Button>}
+                        </Space>
+                      }
+                    />
+                  )}
+                </div>
+              </TabPane>
+
+              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Kích thước & Vừa vặn</span>} key="3">
                 <div style={{ padding: '32px 0' }}>
                   <Title level={4} style={{ fontWeight: 700, marginBottom: '16px', color: '#1a1a1a' }}>Hướng dẫn chọn Kích thước</Title>
                   <Paragraph style={{ color: '#434343', lineHeight: 1.8, fontSize: '16px' }}>
@@ -417,7 +596,7 @@ const ProductDetailPage = () => {
                   <Paragraph style={{ color: '#434343', fontSize: '16px', marginTop: '12px' }}>Ví dụ: Size L phù hợp với người cao 1m70 - 1m75, nặng 65-75kg.</Paragraph>
                 </div>
               </TabPane>
-              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Vận chuyển & Trả hàng</span>} key="3">
+              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Vận chuyển & Trả hàng</span>} key="4">
                 <div style={{ padding: '32px 0' }}>
                   <Title level={4} style={{ fontWeight: 700, marginBottom: '16px', color: '#1a1a1a' }}>Chính sách Vận chuyển và Đổi trả</Title>
                   <Paragraph strong style={{ color: '#1a1a1a', fontSize: '16px' }}>1. Vận chuyển:</Paragraph>
@@ -438,8 +617,58 @@ const ProductDetailPage = () => {
           </div>
         </Col>
       </Row>
+
+      {/* NEW: Review Modal/Form */}
+      <Modal
+        title="Viết đánh giá cho sản phẩm"
+        open={showReviewForm}
+        onCancel={() => setShowReviewForm(false)}
+        footer={null}
+        width={600}
+      >
+        <Form form={form} layout="vertical" onFinish={handleSubmitReview}>
+          <Form.Item
+            name="rating"
+            label="Điểm đánh giá của bạn"
+            rules={[{ required: true, message: 'Vui lòng chọn điểm đánh giá!' }]}
+          >
+            <Rate allowHalf defaultValue={5} style={{ fontSize: '20px' }} />
+          </Form.Item>
+          <Form.Item name="comment" label="Nhận xét" rules={[{ required: true, message: 'Vui lòng viết nhận xét!' }]}>
+            <TextArea rows={4} placeholder="Chia sẻ trải nghiệm của bạn về sản phẩm..." maxLength={500} />
+          </Form.Item>
+          <Form.Item 
+            name="images" 
+            label="Hình ảnh (tùy chọn)"
+            valuePropName="fileList"
+            getValueFromEvent={(e) => {
+              if (Array.isArray(e)) {
+                return e;
+              }
+              return e && e.fileList;
+            }}
+          >
+            <Dragger multiple listType="picture" beforeUpload={() => false}>
+              <p className="ant-upload-drag-icon"><CameraOutlined /></p>
+              <p className="ant-upload-text">Nhấp hoặc kéo thả để tải ảnh lên</p>
+              <p className="ant-upload-hint">Hỗ trợ nhiều ảnh, định dạng JPG/PNG, tối đa 5MB/ảnh</p>
+            </Dragger>
+          </Form.Item>
+          <Form.Item style={{ marginBottom: 0 }}>
+            <Button
+              type="primary"
+              htmlType="submit"
+              icon={<SendOutlined />}
+              block
+              style={{ background: '#E0CDB6', borderColor: '#E0CDB6', color: '#3D332A' }}
+            >
+              Gửi đánh giá
+            </Button>
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };
 
-export default ProductDetailPage
+export default ProductDetailPage;

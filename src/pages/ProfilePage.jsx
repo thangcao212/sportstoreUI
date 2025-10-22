@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Tabs, Form, Input, Button, Avatar, Card, Table, Typography, message, Row, Col, DatePicker, Divider, Modal, Tag, Spin, Select, Image, Popconfirm, Tooltip, Checkbox } from 'antd';
-import { UserOutlined, EditOutlined, SaveOutlined, LockOutlined, MailOutlined, LogoutOutlined, EnvironmentOutlined, CalendarOutlined, CameraOutlined, PlusOutlined, DeleteOutlined, EditTwoTone, CloseOutlined, EyeOutlined, ExclamationCircleOutlined } from '@ant-design/icons';
+import { Tabs, Form, Input, Button,Space, Avatar, Card, Table, Typography, message, Row, Col, DatePicker, Divider, Modal, Tag, Spin, Select, Image, Popconfirm, Tooltip, Checkbox } from 'antd';
+import { UserOutlined, EditOutlined, SaveOutlined, LockOutlined, MailOutlined, LogoutOutlined, EnvironmentOutlined, CalendarOutlined, CameraOutlined, PlusOutlined, DeleteOutlined, EditTwoTone, CloseOutlined, EyeOutlined, ExclamationCircleOutlined, CommentOutlined } from '@ant-design/icons';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
 import userService from '../api/userService';
 import orderService from '../api/orderService';
 import provinceService from '../api/provinceService';
 import dayjs from 'dayjs';
-
-
 
 const { TabPane } = Tabs;
 const { Title, Text } = Typography;
@@ -41,7 +39,6 @@ const ProfilePage = () => {
   const [uploading, setUploading] = useState(false);
 
   const { updateUserAvatar } = useAuth(); // 👈 Lấy hàm mới từ context
-
 
   const fileInputRef = useRef(null);
 
@@ -253,13 +250,42 @@ const ProfilePage = () => {
     }
   };
 
+  // 👈 New handler for reviewing completed order
+  const handleReviewOrder = (record) => {
+    if (!record || record.status !== 'COMPLETED') {
+      message.warning('Chỉ có thể đánh giá đơn hàng đã hoàn thành!');
+      return;
+    }
+    // Assume order has items with productId; navigate to first product for review
+    const firstProductId = record.items?.[0]?.productId;
+    if (firstProductId) {
+      message.info(`Chuyển đến trang sản phẩm để đánh giá. (Đơn có ${record.items.length} sản phẩm)`);
+      navigate(`/products/${firstProductId}`);
+    } else {
+      message.warning('Không tìm thấy sản phẩm để đánh giá.');
+    }
+  };
+
   const orderColumns = [
     { title: 'Mã đơn', dataIndex: 'orderId', key: 'orderId' },
     { title: 'Ngày đặt', dataIndex: 'orderDate', key: 'orderDate', render: (date) => date ? dayjs(date).format('DD/MM/YYYY') : '' },
     { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (status) => <Tag color="blue">{getVietnameseStatus(status)}</Tag> },
     { title: 'Tổng tiền', dataIndex: 'totalAmount', key: 'totalAmount', render: (amount) => amount ? `${amount.toLocaleString()} VNĐ` : '0 VNĐ' },
 
-    { title: 'Hành động', key: 'actions', render: (_, record) => <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewOrder(record.orderId)}>Xem chi tiết</Button> },
+    { 
+      title: 'Hành động', 
+      key: 'actions', 
+      render: (_, record) => (
+        <Space>
+          <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewOrder(record.orderId)}>Xem chi tiết</Button>
+          {record.status === 'COMPLETED' && (
+            <Button type="link" icon={<CommentOutlined />} onClick={() => handleReviewOrder(record)} style={{ color: '#52c41a' }}>
+              Đánh giá sản phẩm
+            </Button>
+          )}
+        </Space>
+      ) 
+    },
   ];
 
   const orderItemColumns = [

@@ -5,6 +5,7 @@ import { UserOutlined, LockOutlined, GoogleOutlined } from '@ant-design/icons'; 
 import { useNavigate } from 'react-router-dom';
 import authService from '../api/authService';
 import { useAuth } from '../hooks/useAuth';
+import { i } from 'framer-motion/client';
 
 const { Title } = Typography;
 
@@ -50,7 +51,8 @@ const LoginPage = () => {
 
       if (response?.jwt && response?.role) {
         // Gọi hàm login với navigate để xử lý intendedPath
-        login(response.jwt, {username: response.username, email: values.email, role: response.role,imageUrl: response.imageUrl }, response.role, navigate);
+        login(response.jwt, {username: response.username, email: values.email, role: response.role,imageUrl: response.imageUrl, id: response.id }, response.role, navigate);
+        
       } else {
         message.error('Đăng nhập không thành công. Thiếu JWT hoặc vai trò.');
         console.warn('[LoginPage] Thiếu jwt hoặc role trong response:', response);

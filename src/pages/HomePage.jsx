@@ -37,13 +37,22 @@ const { Title, Text, Paragraph } = Typography;
 
 const categoryIcons = {
   "bóng đá": "⚽",
-  "bóng bàn": "🏓",
   "bóng rổ": "🏀",
+  "bóng bàn": "🏓",
   "cầu lông": "🏸",
   "quần vợt": "🎾",
   "giày": "👟",
   "phụ kiện": "🎒",
 };
+
+// Hardcode featured categories for cooler look
+const featuredCategories = [
+  { key: 1, name: "Bóng Đá", desc: "Khám phá ngay", icon: "⚽" },
+  { key: 2, name: "Bóng Rổ", desc: "Khám phá ngay", icon: "🏀" },
+  { key: 3, name: "Bóng Bàn", desc: "Khám phá ngay", icon: "🏓" },
+  { key: 4, name: "Cầu Lông", desc: "Khám phá ngay", icon: "🏸" },
+  { key: 5, name: "Quần Vợt", desc: "Khám phá ngay", icon: "🎾" },
+];
 
 // Memoized ProductCard để optimize - Nâng cấp với animation mượt hơn
 const ProductCard = memo(({ product, onQuickView, navigate }) => (
@@ -165,7 +174,6 @@ const ProductCard = memo(({ product, onQuickView, navigate }) => (
 ProductCard.displayName = "ProductCard";
 
 const HomePage = () => {
-  const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [featured, setFeatured] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -175,26 +183,8 @@ const HomePage = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    fetchCategories();
     fetchProducts();
   }, []);
-
-  const fetchCategories = async () => {
-    try {
-      const res = await categoryService.getRootCategories();
-      const data = res.data || res;
-      const mapped = data.map((cat) => ({
-        key: cat.id,
-        name: cat.name,
-        desc: cat.description || "Khám phá ngay",
-        icon: categoryIcons[cat.name.toLowerCase()] || "🏅",
-      }));
-      setCategories(mapped);
-    } catch (err) {
-      message.error("Không thể tải danh mục");
-      console.error(err);
-    }
-  };
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -211,16 +201,16 @@ const HomePage = () => {
     }
   };
 
-  // Slider settings chung - Nâng cấp cho mượt mà hơn
+  // Slider settings chung - Nâng cấp cho mượt mà hơn, chỉ 5 dots
   const sliderSettings = {
     arrows: true,
     autoplay: true,
-    autoplaySpeed: 4000, // Chậm hơn để user đọc
-    pauseOnHover: true, // Dừng khi hover
+    autoplaySpeed: 4000,
+    pauseOnHover: true,
     dots: true,
     infinite: true,
-    speed: 800, // Chậm, mượt
-    slidesToShow: 4,
+    speed: 800,
+    slidesToShow: 5, // Default 5 products per view for cooler look
     slidesToScroll: 1,
     easing: "ease-in-out",
     adaptiveHeight: true,
@@ -267,10 +257,10 @@ const HomePage = () => {
       </motion.div>
     ),
     responsive: [
-      { breakpoint: 1400, settings: { slidesToShow: 4 } },
-      { breakpoint: 1200, settings: { slidesToShow: 3 } },
-      { breakpoint: 992, settings: { slidesToShow: 2, arrows: false } },
-      { breakpoint: 768, settings: { slidesToShow: 1, arrows: false, dots: true } },
+      { breakpoint: 1400, settings: { slidesToShow: 5 } },
+      { breakpoint: 1200, settings: { slidesToShow: 4 } },
+      { breakpoint: 992, settings: { slidesToShow: 3, arrows: false } },
+      { breakpoint: 768, settings: { slidesToShow: 2, arrows: false, dots: true } },
       { breakpoint: 576, settings: { slidesToShow: 1, arrows: false, dots: true } },
     ],
   };
@@ -294,7 +284,7 @@ const HomePage = () => {
 
   return (
     <div className="homepage" style={{ background: "linear-gradient(to bottom, #f0f8ff, #ffffff)", minHeight: "100vh" }}>
-      {/* 🌟 Carousel - Giữ nguyên */}
+      {/* 🌟 Carousel - Nâng cấp với images cooler */}
       <motion.section
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -303,17 +293,17 @@ const HomePage = () => {
         <Carousel autoplay style={{ height: "40vh" }}>
           {[
             {
-              img: "https://images.unsplash.com/photo-1552673597-e3e3529a8940",
+              img: "https://images.unsplash.com/photo-1558618047-3c8c76ca7e97?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80",
               title: "Bùng nổ cùng thể thao!",
               sub: "Khám phá bộ sưu tập mới nhất mùa hè 2025",
             },
             {
-              img: "https://images.unsplash.com/photo-1526170375885-4d8ecf77b99f",
+              img: "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80",
               title: "Giày & Trang phục thể thao",
               sub: "Tăng tốc cùng phong cách của bạn",
             },
             {
-              img: "https://images.unsplash.com/photo-1508609349937-5ec4ae374ebf",
+              img: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80",
               title: "Năng lượng trong từng chuyển động",
               sub: "Ưu đãi lên đến 30% cho khách hàng mới",
             },
@@ -366,7 +356,7 @@ const HomePage = () => {
         </Carousel>
       </motion.section>
 
-      {/* 🏷️ Categories - Giữ nguyên */}
+      {/* 🏷️ Categories - Chỉ 5 categories nổi bật, cooler design */}
       <motion.section
         initial="hidden"
         whileInView="visible"
@@ -386,7 +376,7 @@ const HomePage = () => {
           Danh Mục Nổi Bật
         </Title>
         <Row gutter={[24, 24]} justify="center">
-          {categories.map((cat, i) => (
+          {featuredCategories.map((cat, i) => (
             <Col key={cat.key} xs={12} sm={8} md={6} lg={4}>
               <motion.div
                 variants={{
@@ -400,17 +390,19 @@ const HomePage = () => {
                   hoverable
                   style={{
                     textAlign: "center",
-                    borderRadius: "16px",
+                    borderRadius: "20px",
                     border: "1px solid #e6f7ff",
                     background: "linear-gradient(145deg, #ffffff, #f0f8ff)",
-                    boxShadow: "0 6px 20px rgba(0,0,0,0.08)",
+                    boxShadow: "0 12px 32px rgba(0,0,0,0.1)",
+                    transition: "all 0.3s ease",
                   }}
                   onClick={() => navigate(`/products?category=${cat.key}`)}
+                  bodyStyle={{ padding: "24px 16px" }}
                 >
-                  <div style={{ fontSize: "3.5rem", marginBottom: 16, filter: "drop-shadow(0 2px 4px rgba(0,0,0,0.1))" }}>
+                  <div style={{ fontSize: "4rem", marginBottom: 16, filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.1))" }}>
                     {cat.icon}
                   </div>
-                  <Title level={4} style={{ margin: "0 0 8px" }}>{cat.name}</Title>
+                  <Title level={4} style={{ margin: "0 0 8px", color: "#1677ff" }}>{cat.name}</Title>
                   <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: "14px" }}>
                     {cat.desc}
                   </Paragraph>
@@ -421,7 +413,7 @@ const HomePage = () => {
         </Row>
       </motion.section>
 
-      {/* 🔥 Featured Products - Slider Gợi Ý */}
+      {/* 🔥 Featured Products - Slider Gợi Ý, cooler */}
       <motion.section
         initial={{ opacity: 0 }}
         whileInView={{ opacity: 1 }}
@@ -455,21 +447,15 @@ const HomePage = () => {
           )}
         </AnimatePresence>
 
-        {/* 📦 All Products - Chuyển sang Slider, với stagger animation */}
+        {/* 📦 All Products - Bỏ title, thành 1 đường scroll liên tục, slidesToShow:5 */}
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           whileInView={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8 }}
           style={{ marginTop: "60px" }}
         >
-          <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
-            <Title level={2} style={{ color: "#1677ff" }}>Tất Cả Sản Phẩm</Title>
-            <Button type="link" onClick={() => navigate("/products")} style={{ color: "#d32f2f" }}>
-              Xem thêm <RightOutlined />
-            </Button>
-          </Row>
           {products.length > 0 ? (
-            <Slider {...{ ...sliderSettings, autoplaySpeed: 5000, speed: 1000 }}>
+            <Slider {...{ ...sliderSettings, autoplaySpeed: 3000, speed: 1200, infinite: true, slidesToShow: 5 }}>
               {products.map((product, idx) => (
                 <motion.div 
                   key={product.id} 
@@ -499,7 +485,7 @@ const HomePage = () => {
         </motion.div>
       </motion.section>
 
-      {/* 📨 Newsletter - Giữ nguyên */}
+      {/* 📨 Newsletter - Cooler gradient */}
       <motion.section
         initial={{ opacity: 0 }}
         whileInView={{ opacity: 1 }}
@@ -507,13 +493,14 @@ const HomePage = () => {
         style={{
           padding: "60px 40px",
           textAlign: "center",
-          background: "linear-gradient(135deg, #f0f5ff, #e6f3ff)",
+          background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+          color: "white",
         }}
       >
-        <Title level={3} style={{ color: "#1677ff", marginBottom: 16 }}>
+        <Title level={3} style={{ color: "white", marginBottom: 16 }}>
           Nhận Tin Khuyến Mãi
         </Title>
-        <Paragraph style={{ color: "#666", marginBottom: 24 }}>
+        <Paragraph style={{ color: "#f0f0f0", marginBottom: 24 }}>
           Đăng ký để không bỏ lỡ những ưu đãi độc quyền và sản phẩm mới nhất.
         </Paragraph>
         <Form
@@ -526,12 +513,12 @@ const HomePage = () => {
             <Input
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              prefix={<MailOutlined />}
+              prefix={<MailOutlined style={{ color: "#fff" }} />}
               placeholder="Nhập email của bạn"
-              style={{ width: 300 }}
+              style={{ width: 300, background: "rgba(255,255,255,0.1)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
             />
           </Form.Item>
-          <Button type="primary" htmlType="submit" style={{ background: "#1677ff" }}>
+          <Button type="primary" htmlType="submit" style={{ background: "rgba(255,255,255,0.2)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}>
             Gửi <RightOutlined />
           </Button>
         </Form>
@@ -640,7 +627,15 @@ const HomePage = () => {
           color: #1677ff;
         }
         .slick-dots li {
-          margin: 0 4px;
+          margin: 0 2px; /* Giảm spacing cho dots compact hơn */
+        }
+        .slick-dots li button {
+          width: 12px;
+          height: 12px;
+        }
+        /* Limit dots visibility to 5 by hiding excess */
+        .slick-dots li:nth-child(n+6) {
+          display: none;
         }
         @media (max-width: 768px) { 
           .slick-prev, .slick-next { display: none !important; }
@@ -649,6 +644,217 @@ const HomePage = () => {
         /* Smooth scroll cho toàn page */
         .homepage {
           scroll-behavior: smooth;
+        }
+        .homepage {
+          background: #f5f5f5;
+          font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .container {
+          max-width: 1200px;
+          margin: 0 auto;
+          padding: 0 16px;
+        }
+        /* Hero Banner */
+        .hero-banner {
+          overflow: hidden;
+          border-radius: 0 0 24px 24px;
+        }
+        .banner-slide {
+          height: 500px;
+          position: relative;
+        }
+        .banner-overlay {
+          height: 100%;
+          background-size: cover;
+          background-position: center;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          position: relative;
+        }
+        .banner-overlay::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background: linear-gradient(135deg, rgba(0, 0, 0, 0.4), rgba(22, 119, 255, 0.2));
+          z-index: 1;
+        }
+        .banner-content {
+          z-index: 2;
+          text-align: center;
+          color: white;
+          max-width: 800px;
+          padding: 0 20px;
+        }
+        .banner-title {
+          font-size: 3rem !important;
+          font-weight: 700;
+          margin-bottom: 16px !important;
+          text-shadow: 2px 2px 8px rgba(0,0,0,0.5);
+        }
+        .banner-desc {
+          font-size: 1.2rem !important;
+          margin-bottom: 32px !important;
+          opacity: 0.95;
+        }
+        .banner-cta {
+          background: linear-gradient(45deg, #1677ff, #40a9ff);
+          border: none;
+          padding: 16px 32px;
+          font-size: 1.1rem;
+          border-radius: 50px;
+          transition: all 0.3s ease;
+          box-shadow: 0 8px 20px rgba(22, 119, 255, 0.3);
+        }
+        .banner-cta:hover {
+          transform: translateY(-2px);
+          box-shadow: 0 12px 25px rgba(22, 119, 255, 0.4);
+        }
+        /* Categories Section */
+        .categories-section {
+          padding: 80px 0;
+          background: white;
+        }
+        .section-title {
+          text-align: center;
+          color: #1677ff !important;
+          font-weight: 700;
+          position: relative;
+        }
+        .section-title::after {
+          content: '';
+          display: block;
+          width: 60px;
+          height: 4px;
+          background: #1677ff;
+          margin: 12px auto;
+          border-radius: 2px;
+        }
+        .category-image {
+          border-radius: 16px 16px 0 0;
+          overflow: hidden;
+        }
+        .category-overlay {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          background: rgba(22, 119, 255, 0.7);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          opacity: 0;
+          transition: opacity 0.3s ease;
+        }
+        .category-card:hover .category-overlay {
+          opacity: 1;
+        }
+        .category-icon {
+          font-size: 4rem;
+          color: white;
+        }
+        .category-card {
+          border: none;
+          box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+          border-radius: 16px;
+          transition: all 0.3s ease;
+          overflow: hidden;
+        }
+        .category-card:hover {
+          box-shadow: 0 16px 40px rgba(0,0,0,0.15);
+        }
+        /* Featured Products */
+        .featured-products-section {
+          padding: 80px 0;
+          background: #f8f9fa;
+        }
+        .product-image {
+          position: relative;
+          border-radius: 12px 12px 0 0;
+          overflow: hidden;
+        }
+        .hot-tag {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          z-index: 2;
+        }
+        .product-card {
+          border: none;
+          box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+          border-radius: 12px;
+          transition: all 0.3s ease;
+          height: 100%;
+        }
+        .product-card:hover {
+          box-shadow: 0 16px 40px rgba(0,0,0,0.15);
+        }
+        /* Benefits Section */
+        .benefits-section {
+          padding: 80px 0;
+          background: white;
+        }
+        .benefit-icon {
+          margin-bottom: 16px;
+          transition: transform 0.3s ease;
+        }
+        .benefit-icon:hover {
+          transform: scale(1.1);
+        }
+        /* Newsletter Section */
+        .newsletter-section {
+          padding: 80px 0;
+          background: linear-gradient(135deg, #1677ff, #40a9ff);
+          color: white;
+        }
+        .newsletter-section .ant-typography {
+          color: white !important;
+        }
+        .newsletter-section .ant-form-item {
+          margin-bottom: 0;
+        }
+        .slick-slide {
+          padding: 10px 5px;
+        }
+        .slick-track {
+          display: flex !important;
+          align-items: stretch;
+        }
+        .product-card .ant-card {
+          transition: all 0.3s ease;
+        }
+        .product-card:hover .ant-card {
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+          transform: translateY(-6px);
+        }
+        .ant-card-meta-title {
+          font-size: 14px !important;
+        }
+        .ant-card-meta-description {
+          font-size: 12px !important;
+          color: #777;
+        }
+        /* Responsive */
+        @media (max-width: 768px) {
+          .banner-title {
+            font-size: 2rem !important;
+          }
+          .banner-desc {
+            font-size: 1rem !important;
+          }
+          .categories-section,
+          .featured-products-section,
+          .benefits-section,
+          .newsletter-section {
+            padding: 40px 0;
+          }
+          .section-title {
+            font-size: 1.5rem !important;
+          }
         }
       `}</style>
     </div>
