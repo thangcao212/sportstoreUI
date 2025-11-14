@@ -69,8 +69,7 @@ const AdminOrderListPage = () => {
   const [formStatus] = Form.useForm();
   const [formTracking] = Form.useForm();
   const [provinces, setProvinces] = useState([]);
-  const [districts, setDistricts] = useState([]);
-  const [wards, setWards] = useState([]);
+  const [wards, setWards] = useState([]);  // 👈 UPDATED: Chỉ wards theo province (bỏ districts)
   const [emails, setEmails] = useState([]);
   const [loading, setLoading] = useState(false);
   const [loadingProvinces, setLoadingProvinces] = useState(false);
@@ -252,31 +251,16 @@ const AdminOrderListPage = () => {
     fetchEmails();
   }, []);
 
-  // Handle province change
+  // 👈 UPDATED: Load wards directly on province change (bỏ districts)
   const handleProvinceChange = useCallback(async (provinceCode) => {
-    formSearch.setFieldsValue({ districtCode: undefined, wardCode: undefined });
-    setDistricts([]);
+    formSearch.setFieldsValue({ wardCode: undefined });
     setWards([]);
     if (provinceCode) {
       try {
-        const res = await provinceService.getDistrictsByProvince(provinceCode);
-        setDistricts(res || []);
-      } catch (err) {
-        message.error("Không thể tải danh sách quận/huyện: " + err.message);
-      }
-    }
-  }, [formSearch]);
-
-  // Handle district change
-  const handleDistrictChange = useCallback(async (districtCode) => {
-    formSearch.setFieldsValue({ wardCode: undefined });
-    setWards([]);
-    if (districtCode) {
-      try {
-        const res = await provinceService.getWardsByDistrict(districtCode);
+        const res = await provinceService.getWardsByProvince(provinceCode);
         setWards(res || []);
         if (!res?.length) {
-          message.warning("Không tìm thấy phường/xã nào cho quận/huyện này");
+          message.warning("Không tìm thấy phường/xã nào cho tỉnh/thành này");
         }
       } catch (err) {
         message.error("Không thể tải danh sách phường/xã: " + err.message);
@@ -284,7 +268,9 @@ const AdminOrderListPage = () => {
     }
   }, [formSearch]);
 
-  // Handle ward change
+  // 👈 REMOVED: handleDistrictChange() - No longer needed
+
+  // 👈 UPDATED: Handle ward change (no district validation)
   const handleWardChange = useCallback((wardCode) => {
     const selectedWard = wards.find((w) => w.code === wardCode);
     if (wardCode && !selectedWard) {
@@ -337,17 +323,12 @@ const AdminOrderListPage = () => {
 
   // Handle search
   const handleSearch = (values) => {
-    const { dateRange, minTotalAmount, maxTotalAmount, provinceCode, districtCode, wardCode, search, emails, status, paymentStatus, paymentMethod, ...rest } = values;
+    const { dateRange, minTotalAmount, maxTotalAmount, provinceCode, wardCode, search, emails, status, paymentStatus, paymentMethod, ...rest } = values;
     const selectedProvince = provinces.find((p) => p.code === provinceCode);
-    const selectedDistrict = districts.find((d) => d.code === districtCode);
     const selectedWard = wards.find((w) => w.code === wardCode);
 
     if (provinceCode && !selectedProvince) {
       message.error("Tỉnh không hợp lệ, vui lòng chọn lại");
-      return;
-    }
-    if (districtCode && !selectedDistrict) {
-      message.error("Huyện không hợp lệ, vui lòng chọn lại");
       return;
     }
     if (wardCode && !selectedWard) {
@@ -368,8 +349,7 @@ const AdminOrderListPage = () => {
       minTotalAmount: minTotalAmount || undefined,
       maxTotalAmount: maxTotalAmount || undefined,
       provinceCode: provinceCode ? Number(provinceCode) : undefined,
-      districtCode: districtCode ? Number(districtCode) : undefined,
-      wardCode: wardCode || undefined,
+      wardCode: wardCode || undefined,  // 👈 Direct wardCode (bỏ districtCode)
     };
 
     // Clean undefined/empty params
@@ -387,8 +367,7 @@ const AdminOrderListPage = () => {
   const handleResetSearch = () => {
     formSearch.resetFields();
     setSearchParams({});
-    setDistricts([]);
-    setWards([]);
+    setWards([]);  // 👈 Bỏ districts
     setPagination((prev) => ({ ...prev, current: 1 }));
     fetchOrders({}, 1, pagination.pageSize);
   };
@@ -794,7 +773,7 @@ const AdminOrderListPage = () => {
                         />
                       </Form.Item>
                     </Col>
-                    <Col xs={24} sm={12} lg={4}>
+                    <Col xs={24} sm={12} lg={6}>
                       <Form.Item name="provinceCode" label="Tỉnh/Thành">
                         <Select
                           placeholder="Chọn tỉnh"
@@ -812,25 +791,8 @@ const AdminOrderListPage = () => {
                         </Select>
                       </Form.Item>
                     </Col>
-                    <Col xs={24} sm={12} lg={4}>
-                      <Form.Item name="districtCode" label="Quận/Huyện">
-                        <Select
-                          placeholder="Chọn quận/huyện"
-                          onChange={handleDistrictChange}
-                          showSearch
-                          optionFilterProp="children"
-                          disabled={!districts.length}
-                          allowClear
-                        >
-                          {districts.map((district) => (
-                            <Option key={district.code} value={district.code}>
-                              {district.name}
-                            </Option>
-                          ))}
-                        </Select>
-                      </Form.Item>
-                    </Col>
-                    <Col xs={24} sm={12} lg={4}>
+                    {/* 👈 REMOVED: districtCode Form.Item - No longer needed */}
+                    <Col xs={24} sm={12} lg={6}>
                       <Form.Item name="wardCode" label="Phường/Xã">
                         <Select
                           placeholder="Chọn phường/xã"

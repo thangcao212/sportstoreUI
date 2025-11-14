@@ -16,6 +16,18 @@ const productService = {
     return res.data;
   },
 
+  getTopSellingProducts: async (limit = 8, pastMonth = true) => {
+  try {
+    const res = await api.get('/api/products/top-selling', { 
+      params: { limit, pastMonth } 
+    });
+    return res.data; // Trả List<ProductResponse>
+  } catch (err) {
+    console.error('Lỗi fetch top-selling:', err);
+    throw new Error(err.response?.data?.message || 'Không tải được sản phẩm bán chạy');
+  }
+},
+
   /** [DELETE] /api/products/{id} - Xóa sản phẩm */
   deleteProduct: async (id) => {
     const res = await api.delete(`/api/products/${id}`);

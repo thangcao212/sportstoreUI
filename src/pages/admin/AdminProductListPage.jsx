@@ -70,6 +70,8 @@ const AdminProductListPage = () => {
     brandId: null, // 👈 Added: Brand filter
     minPrice: null,
     maxPrice: null,
+    minCostPrice: null, // 👈 Added: Cost price filters
+    maxCostPrice: null,
     minStock: null,
     maxStock: null,
   });
@@ -115,6 +117,8 @@ const AdminProductListPage = () => {
         brandId: searchParams.brandId || undefined, // 👈 Added: Pass brandId to API
         minPrice: searchParams.minPrice || undefined,
         maxPrice: searchParams.maxPrice || undefined,
+        minCostPrice: searchParams.minCostPrice || undefined, // 👈 Added: Pass cost price filters
+        maxCostPrice: searchParams.maxCostPrice || undefined,
         minStock: searchParams.minStock || undefined,
         maxStock: searchParams.maxStock || undefined,
       };
@@ -205,6 +209,7 @@ const fetchBrands = useCallback(async () => {
       name: product.name,
       description: product.description,
       price: product.price,
+      costPrice: product.costPrice, // 👈 Added: Set costPrice for edit
       categoryId: categoryPath.length > 0 ? categoryPath : undefined,
       brandId: product.brandId, // 👈 Added: Set brandId for edit
     });
@@ -272,6 +277,7 @@ const fetchBrands = useCallback(async () => {
       formData.append('name', values.name);
       formData.append('description', values.description || '');
       formData.append('price', Number(values.price));
+      formData.append('costPrice', Number(values.costPrice)); // 👈 Added: Append costPrice
 
       const totalStock = sizes.reduce((sum, item) => sum + (item.stockQuantity || 0), 0);
       formData.append('stockQuantity', totalStock);
@@ -349,6 +355,8 @@ const fetchBrands = useCallback(async () => {
         brandId: values.brandId || null, // 👈 Added: Set brandId
         minPrice: values.minPrice || null,
         maxPrice: values.maxPrice || null,
+        minCostPrice: values.minCostPrice || null, // 👈 Added: Set cost price filters
+        maxCostPrice: values.maxCostPrice || null,
         minStock: values.minStock || null,
         maxStock: values.maxStock || null,
       });
@@ -366,6 +374,8 @@ const fetchBrands = useCallback(async () => {
       brandId: null, // 👈 Added: Reset brandId
       minPrice: null,
       maxPrice: null,
+      minCostPrice: null, // 👈 Added: Reset cost price
+      maxCostPrice: null,
       minStock: null,
       maxStock: null,
     });
@@ -498,11 +508,19 @@ const fetchBrands = useCallback(async () => {
       ),
     },
     {
-      title: 'Giá',
+      title: 'Giá bán',
       dataIndex: 'price',
       width: 100,
       align: 'right',
       render: (v) => <Badge status="success" text={`${v?.toLocaleString() || 0} đ`} />,
+    },
+    // 👈 Added: Cost price column
+    {
+      title: 'Giá nhập',
+      dataIndex: 'costPrice',
+      width: 100,
+      align: 'right',
+      render: (v) => <Badge status="warning" text={`${v?.toLocaleString() || 0} đ`} />,
     },
     {
       title: 'Tồn kho',
@@ -708,7 +726,7 @@ const fetchBrands = useCallback(async () => {
                       </Form.Item>
                     </Col>
                     <Col xs={24} sm={12} lg={6}>
-                      <Form.Item label="Khoảng giá (VNĐ)">
+                      <Form.Item label="Khoảng giá bán (VNĐ)">
                         <Space.Compact block>
                           <Form.Item name="minPrice" noStyle>
                             <InputNumber
@@ -731,7 +749,34 @@ const fetchBrands = useCallback(async () => {
                         </Space.Compact>
                       </Form.Item>
                     </Col>
-                    <Col xs={24} sm={12} lg={6}>
+                  </Row>
+                  {/* 👈 Added: New Row for cost price filter */}
+                  <Row gutter={16}>
+                    <Col xs={24} sm={12} lg={12}>
+                      <Form.Item label="Khoảng giá nhập (VNĐ)">
+                        <Space.Compact block>
+                          <Form.Item name="minCostPrice" noStyle>
+                            <InputNumber
+                              min={0}
+                              placeholder="Từ"
+                              formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                              parser={(value) => value.replace(/,/g, '')}
+                              style={{ width: '50%' }}
+                            />
+                          </Form.Item>
+                          <Form.Item name="maxCostPrice" noStyle>
+                            <InputNumber
+                              min={0}
+                              placeholder="Đến"
+                              formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                              parser={(value) => value.replace(/,/g, '')}
+                              style={{ width: '50%' }}
+                            />
+                          </Form.Item>
+                        </Space.Compact>
+                      </Form.Item>
+                    </Col>
+                    <Col xs={24} sm={12} lg={12}>
                       <Form.Item label="Tồn kho">
                         <Space.Compact block>
                           <Form.Item name="minStock" noStyle>
@@ -817,7 +862,7 @@ const fetchBrands = useCallback(async () => {
           description={
             <Space direction="vertical" style={{ width: "100%" }}>
               <Text>Chỉ chấp nhận file .xlsx hoặc .xls, kích thước <Text strong>&lt; 10MB</Text>.</Text>
-              <Text>Cột bắt buộc: Tên (A), Mô tả (B), Giá (C), Danh mục (D), Kích thước (E, VD: S,M,L), Số lượng tồn kho (F, VD: 10,20,30), URLs ảnh (G, phân cách bằng dấu phẩy).</Text>
+              <Text>Cột bắt buộc: Tên (A), Mô tả (B), Giá bán (C), Giá nhập (D), Danh mục (E), Kích thước (F, VD: S,M,L), Số lượng tồn kho (G, VD: 10,20,30), URLs ảnh (H, phân cách bằng dấu phẩy), Thương hiệu (I).</Text>
               <Text type="secondary">Sau khi import, hệ thống sẽ tự động upload ảnh từ URLs (parallel + fallback download nếu cần) và làm mới danh sách.</Text>
             </Space>
           }
@@ -870,7 +915,7 @@ const fetchBrands = useCallback(async () => {
             key={isEditMode ? editingProduct?.id : 'create'}
           >
             <Row gutter={24}>
-              <Col span={12}>
+              <Col span={24}>
                 <Form.Item
                   name="name"
                   label="Tên sản phẩm"
@@ -879,11 +924,14 @@ const fetchBrands = useCallback(async () => {
                   <Input placeholder="Nhập tên sản phẩm" prefix={<EditOutlined />} />
                 </Form.Item>
               </Col>
+            </Row>
+            {/* 👈 Updated: Row for price and costPrice */}
+            <Row gutter={24}>
               <Col span={12}>
                 <Form.Item
                   name="price"
-                  label="Giá (VNĐ)"
-                  rules={[{ required: true, message: 'Vui lòng nhập giá sản phẩm!' }]}
+                  label="Giá bán (VNĐ)"
+                  rules={[{ required: true, message: 'Vui lòng nhập giá bán sản phẩm!' }]}
                 >
                   <InputNumber
                     min={0}
@@ -891,7 +939,24 @@ const fetchBrands = useCallback(async () => {
                     formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
                     parser={(value) => value.replace(/,/g, '')}
                     step={1000}
-                    placeholder="Nhập giá sản phẩm"
+                    placeholder="Nhập giá bán sản phẩm"
+                    prefix="₫"
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item
+                  name="costPrice"
+                  label="Giá nhập (VNĐ)"
+                  rules={[{ required: true, message: 'Vui lòng nhập giá nhập sản phẩm!' }]}
+                >
+                  <InputNumber
+                    min={0}
+                    style={{ width: '100%' }}
+                    formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
+                    parser={(value) => value.replace(/,/g, '')}
+                    step={1000}
+                    placeholder="Nhập giá nhập sản phẩm"
                     prefix="₫"
                   />
                 </Form.Item>

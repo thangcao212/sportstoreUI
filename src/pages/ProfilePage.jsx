@@ -29,8 +29,7 @@ const ProfilePage = () => {
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [currentAddress, setCurrentAddress] = useState(null);
   const [provinces, setProvinces] = useState([]);
-  const [districts, setDistricts] = useState([]);
-  const [wards, setWards] = useState([]);
+  const [wards, setWards] = useState([]);  // 👈 UPDATED: Chỉ wards theo province (bỏ districts)
   const [orderModalVisible, setOrderModalVisible] = useState(false);
   const [currentOrder, setCurrentOrder] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
@@ -312,36 +311,25 @@ const ProfilePage = () => {
     ) },
   ];
 
+  // 👈 UPDATED: Load wards directly on province change (bỏ districts)
   const handleProvinceChange = async (provinceCode) => {
-    addressForm.setFieldsValue({ districtCode: undefined, wardCode: undefined });
-    setDistricts([]);
+    addressForm.setFieldsValue({ wardCode: undefined });
     setWards([]);
     if (!provinceCode) return;
     try {
-      const res = await provinceService.getDistrictsByProvince(provinceCode);
-      setDistricts(res?.data || res || []);
-    } catch (err) {
-      message.error(err?.message || 'Không thể tải danh sách quận/huyện');
-    }
-  };
-
-  const handleDistrictChange = async (districtCode) => {
-    addressForm.setFieldsValue({ wardCode: undefined });
-    setWards([]);
-    if (!districtCode) return;
-    try {
-      const res = await provinceService.getWardsByDistrict(districtCode);
+      const res = await provinceService.getWardsByProvince(provinceCode);
       setWards(res?.data || res || []);
     } catch (err) {
       message.error(err?.message || 'Không thể tải danh sách xã/phường');
     }
   };
 
+  // 👈 REMOVED: handleDistrictChange() - No longer needed
+
   const handleAddAddress = () => {
     setCurrentAddress(null);
     addressForm.resetFields();
-    setDistricts([]);
-    setWards([]);
+    setWards([]);  // 👈 Bỏ districts
     setAddressModalVisible(true);
   };
 
@@ -350,14 +338,12 @@ const ProfilePage = () => {
     addressForm.setFieldsValue({
       street: address.street,
       provinceCode: address.provinceCode,
-      districtCode: address.districtCode,
-      wardCode: address.wardCode,
+      wardCode: address.wardCode,  // 👈 Direct wardCode (bỏ districtCode)
       label: address.label,
       isDefault: !!address.isDefault,
     });
     try {
-      await handleProvinceChange(address.provinceCode);
-      await handleDistrictChange(address.districtCode);
+      await handleProvinceChange(address.provinceCode);  // 👈 Load wards directly
     } catch (err) {
       message.error('Lỗi tải danh sách địa phương: ' + (err?.message || err));
     }
@@ -379,8 +365,8 @@ const ProfilePage = () => {
     } catch (error) {
       let friendlyMsg = 'Ôi, cập nhật thất bại rồi! ';
       const errMsg = error?.message || '';
-      if (errMsg.includes('Mã tỉnh') || errMsg.includes('Mã huyện') || errMsg.includes('Mã xã')) {
-        friendlyMsg += 'Mã tỉnh/quận/phường không hợp lệ. Hãy chọn lại từ danh sách nhé! 😊';
+      if (errMsg.includes('Mã tỉnh') || errMsg.includes('Mã xã')) {  // 👈 UPDATED: Bỏ 'Mã huyện'
+        friendlyMsg += 'Mã tỉnh/phường không hợp lệ. Hãy chọn lại từ danh sách nhé! 😊';
       } else if (errMsg.includes('không tồn tại')) {
         friendlyMsg += 'Địa chỉ không tìm thấy. Thử tải lại trang đi!';
       } else {
@@ -577,13 +563,7 @@ const ProfilePage = () => {
                   </Select>
                 </Form.Item>
 
-                <Form.Item name="districtCode" label="Quận/Huyện" rules={[{ required: true, message: 'Chọn quận!' }]}> 
-                  <Select placeholder="Chọn quận/huyện" onChange={handleDistrictChange} showSearch optionFilterProp="children" disabled={!districts.length} style={{ width: '100%' }}>
-                    {districts.map((district) => (
-                      <Option key={district.code} value={district.code}>{district.name}</Option>
-                    ))}
-                  </Select>
-                </Form.Item>
+                {/* 👈 REMOVED: districtCode Form.Item - No longer needed */}
 
                 <Form.Item name="wardCode" label="Phường/Xã" rules={[{ required: true, message: 'Chọn phường!' }]}>
                   <Select placeholder="Chọn phường/xã" showSearch optionFilterProp="children" disabled={!wards.length} style={{ width: '100%' }}>

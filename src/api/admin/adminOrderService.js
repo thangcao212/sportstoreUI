@@ -93,7 +93,6 @@ const adminOrderService = {
     }
   },
 
-
   // ================== DASHBOARD ==================
 
   // Lấy thống kê theo ngày trong tháng
@@ -109,6 +108,19 @@ const adminOrderService = {
     }
   },
 
+  // 👈 NEW: Lấy thống kê lợi nhuận theo ngày
+  getDailyProfit: async (month, year) => {
+    try {
+      const res = await api.get(`/api/orders/daily-profit`, {
+        params: { month, year },
+      });
+      return res.data; // Map<day, profit>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy thống kê lợi nhuận theo ngày');
+      throw err;
+    }
+  },
+
   // Lấy thống kê theo tuần hiện tại
   getWeeklyTransactions: async () => {
     try {
@@ -116,6 +128,17 @@ const adminOrderService = {
       return res.data; // Map<dayOfWeek, count>
     } catch (err) {
       message.error(err.response?.data?.message || 'Không thể lấy thống kê theo tuần');
+      throw err;
+    }
+  },
+
+  // 👈 NEW: Lấy thống kê lợi nhuận theo tuần
+  getWeeklyProfit: async () => {
+    try {
+      const res = await api.get(`/api/orders/weekly-profit`);
+      return res.data; // Map<dayOfWeek, profit>
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể lấy thống kê lợi nhuận theo tuần');
       throw err;
     }
   },
@@ -175,6 +198,28 @@ const adminOrderService = {
     }
   },
 
+  // 👈 NEW: Lợi nhuận theo tháng
+  getMonthlyProfit: async (year) => {
+    try {
+      const res = await api.get("/api/orders/monthly-profit", { params: { year } });
+      return res.data; // Map<month, profit>
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy lợi nhuận theo tháng");
+      throw err;
+    }
+  },
+
+  // 👈 NEW: Lợi nhuận theo năm
+  getYearlyProfit: async (yearsBack = 5) => {
+    try {
+      const res = await api.get("/api/orders/yearly-profit", { params: { yearsBack } });
+      return res.data; // Map<year, profit>
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy lợi nhuận theo năm");
+      throw err;
+    }
+  },
+
   // Top sản phẩm bán chạy
   getTopProducts: async (limit = 5) => {
     try {
@@ -182,6 +227,17 @@ const adminOrderService = {
       return res.data;
     } catch (err) {
       message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
+      throw err;
+    }
+  },
+
+  // 👈 NEW: Top sản phẩm theo lợi nhuận
+  getTopProductsByProfit: async (limit = 5) => {
+    try {
+      const res = await api.get("/api/orders/top-products-by-profit", { params: { limit } });
+      return res.data; // List<Map<productName, totalProfit>>
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy top sản phẩm theo lợi nhuận");
       throw err;
     }
   },

@@ -1,4 +1,4 @@
-// src/pages/CheckoutPage.jsx (Updated - Single coupon only, no stacking)
+// src/pages/CheckoutPage.jsx (Updated - 2-level address: province → ward direct)
 import React, { useState, useEffect } from 'react';
 import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography, Divider, Alert, Modal, Tag } from 'antd';
 import { useNavigate } from 'react-router-dom';
@@ -16,8 +16,7 @@ const CheckoutPage = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [provinces, setProvinces] = useState([]);
-  const [districts, setDistricts] = useState([]);
-  const [wards, setWards] = useState([]);
+  const [wards, setWards] = useState([]);  // 👈 UPDATED: Chỉ wards theo province (bỏ districts)
   const [cart, setCart] = useState({ items: [], totalItems: 0, totalPrice: 0 });
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState(null);
@@ -56,15 +55,14 @@ const CheckoutPage = () => {
     fetchInitialData();
   }, []);
 
-  // 👈 UPDATED: Recalc shipping on province change
+  // 👈 UPDATED: Load wards directly on province change (bỏ districts)
   const handleProvinceChange = async (provinceCode) => {
-    form.setFieldsValue({ districtCode: undefined, wardCode: undefined });
-    setDistricts([]);
+    form.setFieldsValue({ wardCode: undefined });
     setWards([]);
     if (provinceCode) {
       try {
-        const res = await provinceService.getDistrictsByProvince(provinceCode);
-        setDistricts(res || []);
+        const res = await provinceService.getWardsByProvince(provinceCode);
+        setWards(res || []);
         // 👈 NEW: Calculate shipping preview (match backend rule)
         const fee = (provinceCode >= 1 && provinceCode <= 10) ? 20000 : 30000;
         setShippingFee(fee);
@@ -73,27 +71,16 @@ const CheckoutPage = () => {
         const couponsRes = await couponService.getValidCoupons(newTotalForCoupon);
         setValidCoupons(couponsRes || []);
       } catch (err) {
-        message.error(err.message || 'Không thể tải danh sách quận/huyện');
+        message.error(err.message || 'Không thể tải danh sách xã/phường');
       }
     } else {
       setShippingFee(0);
     }
   };
 
-  const handleDistrictChange = async (districtCode) => {
-    form.setFieldsValue({ wardCode: undefined });
-    setWards([]);
-    if (districtCode) {
-      try {
-        const res = await provinceService.getWardsByDistrict(districtCode);
-        setWards(res || []);
-      } catch (err) {
-        message.error(err.message || 'Không thể tải danh sách xã/phường');
-      }
-    }
-  };
+  // 👈 REMOVED: handleDistrictChange() - No longer needed
 
-  // 👈 Fixed: Async chain load districts/wards after pre-fill
+  // 👈 Fixed: Async chain load wards after pre-fill (bỏ districts)
   const handleAddressSelect = async (selected) => {
     const addressId = selected ? selected : null;  // Primitive value from Select
     setSelectedAddressId(addressId);
@@ -104,17 +91,14 @@ const CheckoutPage = () => {
         form.setFieldsValue({
           street: selectedAddress.street,
           provinceCode: selectedAddress.provinceCode,
-          districtCode: selectedAddress.districtCode,
-          wardCode: selectedAddress.wardCode,
+          wardCode: selectedAddress.wardCode,  // 👈 Direct wardCode (bỏ districtCode)
         });
-        // 👈 Chain async: Load districts then wards, and set shipping
+        // 👈 Chain async: Load wards directly, and set shipping
         await handleProvinceChange(selectedAddress.provinceCode);
-        await handleDistrictChange(selectedAddress.districtCode);
         setShippingFee((selectedAddress.provinceCode >= 1 && selectedAddress.provinceCode <= 10) ? 20000 : 30000);
       }
     } else {
-      form.resetFields(['street', 'provinceCode', 'districtCode', 'wardCode']);
-      setDistricts([]);
+      form.resetFields(['street', 'provinceCode', 'wardCode']);  // 👈 Bỏ districtCode
       setWards([]);
       setShippingFee(0);
     }
@@ -124,8 +108,7 @@ const CheckoutPage = () => {
     setShowNewAddressForm(!showNewAddressForm);
     if (!showNewAddressForm) {
       setSelectedAddressId(null);
-      form.resetFields(['street', 'provinceCode', 'districtCode', 'wardCode']);
-      setDistricts([]);
+      form.resetFields(['street', 'provinceCode', 'wardCode']);  // 👈 Bỏ districtCode
       setWards([]);
       setShippingFee(0);
     }
@@ -186,8 +169,7 @@ const CheckoutPage = () => {
         phone: values.phone,
         street: values.street,
         provinceCode: values.provinceCode,
-        districtCode: values.districtCode,
-        wardCode: values.wardCode,
+        wardCode: values.wardCode,  // 👈 Direct wardCode (bỏ districtCode)
         notes: values.notes,
         paymentMethod: values.paymentMethod,
         addressId: selectedAddressId,  // Long or null
@@ -378,7 +360,7 @@ const CheckoutPage = () => {
                       </Form.Item>
 
                       <Row gutter={[16, 16]}>
-                        <Col xs={24} md={8}>
+                        <Col xs={24} md={12}>
                           <Form.Item
                             label={
                               <span>
@@ -404,34 +386,7 @@ const CheckoutPage = () => {
                             </Select>
                           </Form.Item>
                         </Col>
-                        <Col xs={24} md={8}>
-                          <Form.Item
-                            label={
-                              <span>
-                                <EnvironmentOutlined style={{ marginRight: '4px' }} />
-                                Quận/Huyện
-                              </span>
-                            }
-                            name="districtCode"
-                            rules={[{ required: true, message: 'Vui lòng chọn quận/huyện' }]}
-                          >
-                            <Select
-                              placeholder="Chọn quận/huyện"
-                              onChange={handleDistrictChange}
-                              showSearch
-                              optionFilterProp="children"
-                              disabled={!districts.length}
-                              size="large"
-                            >
-                              {districts.map((district) => (
-                                <Option key={district.code} value={district.code}>
-                                  {district.name}
-                                </Option>
-                              ))}
-                            </Select>
-                          </Form.Item>
-                        </Col>
-                        <Col xs={24} md={8}>
+                        <Col xs={24} md={12}>
                           <Form.Item
                             label={
                               <span>
@@ -483,7 +438,7 @@ const CheckoutPage = () => {
                       <Option value="SEPAY">
                         <div style={{ display: 'flex', alignItems: 'center' }}>
                           <CreditCardOutlined style={{ marginRight: '8px', color: '#52c41a' }} />
-                          Chuyển khoản ngân hàng (SEPAY)
+                          Chuyển khoản ngân hàng qua ngân hàng
                         </div>
                       </Option>
                     </Select>

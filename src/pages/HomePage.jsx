@@ -9,7 +9,6 @@ import {
   message,
   Button,
   Badge,
-  Rate,
   Empty,
   Image,
   Modal,
@@ -24,7 +23,6 @@ import {
   FireFilled,
   RightOutlined,
   MailOutlined,
-  StarFilled,
   LeftOutlined,
 } from "@ant-design/icons";
 import Slider from "react-slick";
@@ -158,12 +156,7 @@ const ProductCard = memo(({ product, onQuickView, navigate }) => (
         }
         description={
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-            <Rate
-              disabled
-              defaultValue={product.rating || 4.2}
-              character={<StarFilled style={{ fontSize: "12px", color: "#faad14" }} />}
-              style={{ marginTop: "4px" }}
-            />
+            {/* 👈 REMOVED: Rate component */}
           </motion.div>
         }
       />
@@ -175,7 +168,7 @@ ProductCard.displayName = "ProductCard";
 
 const HomePage = () => {
   const [products, setProducts] = useState([]);
-  const [featured, setFeatured] = useState([]);
+  const [featured, setFeatured] = useState([]); // 👈 Renamed from 'featured' to 'topSelling' for clarity, but keep name for UI
   const [loading, setLoading] = useState(false);
   const [quickView, setQuickView] = useState(null);
   const [email, setEmail] = useState("");
@@ -184,6 +177,7 @@ const HomePage = () => {
 
   useEffect(() => {
     fetchProducts();
+    fetchTopSellingProducts(); // 👈 NEW: Separate fetch for top-selling
   }, []);
 
   const fetchProducts = async () => {
@@ -192,12 +186,26 @@ const HomePage = () => {
       const res = await productService.getAllProducts();
       const data = res.data || res || [];
       setProducts(data);
-      setFeatured(data.filter((p) => p.isFeatured).slice(0, 8) || data.slice(0, 8));
     } catch (err) {
       message.error("Không thể tải sản phẩm");
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 👈 NEW: Fetch top-selling products from the past month (limit 8 for slider)
+  const fetchTopSellingProducts = async () => {
+    try {
+      // Assuming productService has a new method: getTopSellingProducts(limit, pastMonth=true)
+      // If not, implement in productService: async getTopSellingProducts(limit = 8, pastMonth = true) { return api.get('/api/products/top-selling', { params: { limit, pastMonth } }); }
+      const res = await productService.getTopSellingProducts(8, true); // Fetch 8 best-sellers from past month
+      const data = res.data || res || [];
+      setFeatured(data); // Use top-selling as "Gợi Ý Cho Bạn"
+    } catch (err) {
+      console.error("Không thể tải sản phẩm bán chạy:", err);
+      // Fallback: Use first 8 from all products
+      setFeatured(products.slice(0, 8));
     }
   };
 
@@ -413,7 +421,7 @@ const HomePage = () => {
         </Row>
       </motion.section>
 
-      {/* 🔥 Featured Products - Slider Gợi Ý, cooler */}
+      {/* 🔥 Featured Products - Slider Gợi Ý, cooler - Now using top-selling */}
       <motion.section
         initial={{ opacity: 0 }}
         whileInView={{ opacity: 1 }}
@@ -524,12 +532,12 @@ const HomePage = () => {
         </Form>
       </motion.section>
 
-      {/* 👀 Quick View Modal - Giữ nguyên */}
+      {/* 👀 Quick View Modal - Giữ nguyên, removed rating */}
       <Modal
         title={
           <Space>
             <Text strong style={{ fontSize: "18px" }}>{quickView?.name}</Text>
-            <Rate disabled defaultValue={quickView?.rating || 4.5} style={{ marginLeft: 8 }} />
+            {/* 👈 REMOVED: Rate component */}
           </Space>
         }
         open={!!quickView}
@@ -633,9 +641,26 @@ const HomePage = () => {
           width: 12px;
           height: 12px;
         }
-        /* Limit dots visibility to 5 by hiding excess */
-        .slick-dots li:nth-child(n+6) {
-          display: none;
+        /* 👈 UPDATED: Dynamic dot limiting based on slidesToShow via media queries */
+        /* For 5 slides (default/large screens): Show only first 5 dots */
+        @media (min-width: 1400px) {
+          .slick-dots li:nth-child(n+6) { display: none; }
+        }
+        /* For 4 slides */
+        @media (min-width: 1200px) and (max-width: 1399px) {
+          .slick-dots li:nth-child(n+5) { display: none; }
+        }
+        /* For 3 slides */
+        @media (min-width: 992px) and (max-width: 1199px) {
+          .slick-dots li:nth-child(n+4) { display: none; }
+        }
+        /* For 2 slides */
+        @media (min-width: 768px) and (max-width: 991px) {
+          .slick-dots li:nth-child(n+3) { display: none; }
+        }
+        /* For 1 slide */
+        @media (max-width: 767px) {
+          .slick-dots li:nth-child(n+2) { display: none; }
         }
         @media (max-width: 768px) { 
           .slick-prev, .slick-next { display: none !important; }
@@ -654,10 +679,11 @@ const HomePage = () => {
           margin: 0 auto;
           padding: 0 16px;
         }
-        /* Hero Banner */
+        /* 👈 ENHANCED: Hero Banner - More premium gradients, shadows, and animations */
         .hero-banner {
           overflow: hidden;
           border-radius: 0 0 24px 24px;
+          box-shadow: 0 20px 60px rgba(0,0,0,0.1);
         }
         .banner-slide {
           height: 500px;
@@ -694,11 +720,16 @@ const HomePage = () => {
           font-weight: 700;
           margin-bottom: 16px !important;
           text-shadow: 2px 2px 8px rgba(0,0,0,0.5);
+          background: linear-gradient(45deg, #fff, #f0f8ff);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          background-clip: text;
         }
         .banner-desc {
           font-size: 1.2rem !important;
           margin-bottom: 32px !important;
           opacity: 0.95;
+          text-shadow: 1px 1px 4px rgba(0,0,0,0.3);
         }
         .banner-cta {
           background: linear-gradient(45deg, #1677ff, #40a9ff);
@@ -713,7 +744,7 @@ const HomePage = () => {
           transform: translateY(-2px);
           box-shadow: 0 12px 25px rgba(22, 119, 255, 0.4);
         }
-        /* Categories Section */
+        /* Categories Section - Enhanced with glassmorphism effect */
         .categories-section {
           padding: 80px 0;
           background: white;
@@ -729,9 +760,10 @@ const HomePage = () => {
           display: block;
           width: 60px;
           height: 4px;
-          background: #1677ff;
+          background: linear-gradient(45deg, #1677ff, #40a9ff);
           margin: 12px auto;
           border-radius: 2px;
+          box-shadow: 0 2px 8px rgba(22, 119, 255, 0.3);
         }
         .category-image {
           border-radius: 16px 16px 0 0;
@@ -763,11 +795,14 @@ const HomePage = () => {
           border-radius: 16px;
           transition: all 0.3s ease;
           overflow: hidden;
+          backdrop-filter: blur(10px);
+          background: rgba(255,255,255,0.8);
         }
         .category-card:hover {
-          box-shadow: 0 16px 40px rgba(0,0,0,0.15);
+          box-shadow: 0 16px 40px rgba(0,0,0,0.15), 0 0 20px rgba(22,119,255,0.2);
+          transform: translateY(-5px);
         }
-        /* Featured Products */
+        /* Featured Products - Enhanced shadows and glow */
         .featured-products-section {
           padding: 80px 0;
           background: #f8f9fa;
@@ -789,9 +824,11 @@ const HomePage = () => {
           border-radius: 12px;
           transition: all 0.3s ease;
           height: 100%;
+          background: linear-gradient(145deg, #ffffff, #f8f9fa);
         }
         .product-card:hover {
-          box-shadow: 0 16px 40px rgba(0,0,0,0.15);
+          box-shadow: 0 16px 40px rgba(0,0,0,0.15), 0 0 20px rgba(211,47,47,0.1);
+          transform: translateY(-8px);
         }
         /* Benefits Section */
         .benefits-section {
@@ -805,7 +842,7 @@ const HomePage = () => {
         .benefit-icon:hover {
           transform: scale(1.1);
         }
-        /* Newsletter Section */
+        /* Newsletter Section - Enhanced glass effect */
         .newsletter-section {
           padding: 80px 0;
           background: linear-gradient(135deg, #1677ff, #40a9ff);
@@ -816,6 +853,16 @@ const HomePage = () => {
         }
         .newsletter-section .ant-form-item {
           margin-bottom: 0;
+        }
+        .newsletter-section .ant-input {
+          background: rgba(255,255,255,0.1) !important;
+          border: 1px solid rgba(255,255,255,0.2) !important;
+          backdrop-filter: blur(10px);
+        }
+        .newsletter-section .ant-btn {
+          background: rgba(255,255,255,0.2) !important;
+          border: 1px solid rgba(255,255,255,0.3) !important;
+          backdrop-filter: blur(10px);
         }
         .slick-slide {
           padding: 10px 5px;
