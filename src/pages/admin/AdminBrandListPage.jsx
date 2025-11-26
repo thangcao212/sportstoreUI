@@ -29,12 +29,19 @@ const AdminBrandListPage = () => {
     try {
       setLoading(true);
       const res = await api.get(`/api/brands?page=${page - 1}&size=${size}`);
-      // 👈 Giả sử res.data.data là array từ PageResponse
-      setBrands(res.data.data || []);
-      setPagination({ current: page, pageSize: size, total: res.data.totalElements || 0 });
+      // 👈 Fixed: Sử dụng pageData để tránh lỗi nếu structure không match, đảm bảo brands là array
+      const pageData = res.data || {};
+      const brandList = Array.isArray(pageData.data) ? pageData.data : (Array.isArray(pageData) ? pageData : []);
+      setBrands(brandList);
+      setPagination({ 
+        current: page, 
+        pageSize: size, 
+        total: pageData.totalElements || brandList.length || 0 
+      });
     } catch (error) {
       message.error("Không thể tải danh sách nhãn hàng");
-      console.error(error);
+      console.error("API Response:", error.response?.data || error.message);
+      setBrands([]); // Đảm bảo luôn là array
     } finally {
       setLoading(false);
     }
@@ -67,6 +74,7 @@ const AdminBrandListPage = () => {
       fetchBrands(1, pagination.pageSize);
     } catch (error) {
       message.error(error.message || "Lưu thất bại");
+      console.error("Submit Error:", error.response?.data || error.message);
     }
   };
 
@@ -80,6 +88,7 @@ const AdminBrandListPage = () => {
       fetchBrands(1, pagination.pageSize);
     } catch (error) {
       message.error(error.message || "Xóa thất bại");
+      console.error("Delete Error:", error.response?.data || error.message);
     }
   };
 
@@ -173,7 +182,7 @@ const AdminBrandListPage = () => {
 
       <Table
         columns={columns}
-        dataSource={brands}
+        dataSource={brands} // 👈 Đảm bảo brands luôn là array
         rowKey="id"
         loading={loading}
         pagination={{

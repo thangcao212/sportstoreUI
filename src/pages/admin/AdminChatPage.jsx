@@ -1,6 +1,6 @@
 // src/pages/admin/AdminChatPage.jsx
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Layout, List, Avatar, Input, Typography, Spin, message, Empty } from 'antd';
+import { Layout, List, Avatar, Input, Typography, Spin, message, Empty, Divider } from 'antd';
 import { SendOutlined, UserOutlined } from '@ant-design/icons';
 import { useAuth } from '../../hooks/useAuth';
 import messagingService from '../../api/messagingService;';
@@ -8,27 +8,29 @@ import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 
 const { Content } = Layout;
-const { Title } = Typography;
+const { Title, Text } = Typography;
 
-// 👈 Enhanced Message Bubble (Messenger style: Name for customer only)
-const MessageBubble = React.memo(({ msg, isOwn, adminUserId, customerAvatar = 'https://xsgames.co/randomusers/avatar.php?g=pixel' }) => {
+// 👈 Enhanced Message Bubble với date separator
+const MessageBubble = React.memo(({ msg, isOwn, adminUserId, customerAvatar = 'https://xsgames.co/randomusers/avatar.php?g=pixel', showDate }) => {
   if (!msg || !msg.sender) return null;
 
   const bubbleStyle = {
     maxWidth: '70%',
-    marginBottom: 12,
+    marginBottom: 8,
     display: 'flex',
     flexDirection: 'column',
     alignItems: isOwn ? 'flex-end' : 'flex-start',
+    alignSelf: isOwn ? 'flex-end' : 'flex-start',
   };
 
   const contentStyle = {
-    background: isOwn ? '#1890ff' : '#f0f0f0',
+    background: isOwn ? '#0084ff' : '#e4e6eb',
     color: isOwn ? 'white' : 'black',
-    padding: '10px 14px',
+    padding: '8px 12px',
     borderRadius: isOwn ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-    boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
+    boxShadow: '0 1px 0.5px rgba(0,0,0,0.13)',
     wordWrap: 'break-word',
+    lineHeight: 1.4,
   };
 
   const timeStyle = {
@@ -38,22 +40,61 @@ const MessageBubble = React.memo(({ msg, isOwn, adminUserId, customerAvatar = 'h
     alignSelf: isOwn ? 'flex-end' : 'flex-start',
   };
 
+  const dateSeparatorStyle = {
+    textAlign: 'center',
+    margin: '16px 0',
+    color: '#65676b',
+    fontSize: '12px',
+    fontWeight: 500,
+  };
+
   const senderName = !isOwn ? (msg.sender.username || msg.sender.email || 'Customer') : null;
 
+  const formatMessageTime = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const formatDateSeparator = (dateString) => {
+    const date = new Date(dateString);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    if (date.toDateString() === today.toDateString()) {
+      return 'Hôm nay';
+    } else if (date.toDateString() === yesterday.toDateString()) {
+      return 'Hôm qua';
+    } else {
+      return date.toLocaleDateString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+    }
+  };
+
   return (
-    <div style={bubbleStyle}>
-      {!isOwn && (
-        <div style={{ display: 'flex', alignItems: 'flex-end', marginBottom: 4 }}>
-          <Avatar size={24} src={msg.sender.avatar || customerAvatar} style={{ marginRight: 8 }} />
-          <span style={{ fontSize: '12px', color: '#666', fontWeight: 500 }}>{senderName}</span>
+    <>
+      {showDate && (
+        <div style={dateSeparatorStyle}>
+          {formatDateSeparator(msg.createdAt)}
         </div>
       )}
-      <div style={contentStyle}>{msg.content}</div>
-      <div style={timeStyle}>
-        {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        {!isOwn && !msg.isRead && <span style={{ color: '#1890ff', marginLeft: 6 }}> • Chưa đọc</span>}
+      <div style={bubbleStyle}>
+        {!isOwn && (
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
+            <Avatar size={20} src={msg.sender.avatar || customerAvatar} style={{ marginRight: 6 }} />
+            <span style={{ fontSize: '12px', color: '#65676b', fontWeight: 500 }}>{senderName}</span>
+          </div>
+        )}
+        <div style={contentStyle}>{msg.content}</div>
+        <div style={timeStyle}>
+          {formatMessageTime(msg.createdAt)}
+          {!isOwn && !msg.isRead && <span style={{ color: '#0084ff', marginLeft: 4 }}>•</span>}
+        </div>
       </div>
-    </div>
+    </>
   );
 });
 
@@ -66,13 +107,39 @@ const AdminChatPage = () => {
   const [convLoading, setConvLoading] = useState(false);
   const { user, token, isAuthLoading } = useAuth();
   const stompClientRef = useRef(null);
-  const subscriptionsRef = useRef(new Map()); // 👈 Map để sub tất cả convs real-time
+  const subscriptionsRef = useRef(new Map());
   const messagesEndRef = useRef(null);
-  const adminUserId = user?.id; // Admin ID sync
+  const messagesContainerRef = useRef(null);
+  const adminUserId = user?.id;
+
+  // Format date for conversation list
+  const formatConversationTime = (dateString) => {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffTime = Math.abs(now - date);
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    if (diffDays === 1) {
+      return 'Hôm nay';
+    } else if (diffDays === 2) {
+      return 'Hôm qua';
+    } else if (diffDays <= 7) {
+      return `${diffDays - 1} ngày trước`;
+    } else {
+      return date.toLocaleDateString('vi-VN', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      });
+    }
+  };
 
   // Scroll to bottom
   const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (messagesContainerRef.current) {
+      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+    }
   }, []);
 
   useEffect(() => {
@@ -92,7 +159,7 @@ const AdminChatPage = () => {
       onConnect: (frame) => {
         console.log('✅ STOMP Connected for Admin');
         stompClientRef.current = client;
-        subscribeToAllConversations(); // 👈 Sub tất cả để list real-time
+        subscribeToAllConversations();
       },
       onStompError: (frame) => console.error('❌ STOMP Error:', frame),
     });
@@ -100,10 +167,9 @@ const AdminChatPage = () => {
     return client;
   }, [token]);
 
-  // 👈 Sub tất cả convs để real-time: update detail & list (bubble up newest conv)
   const subscribeToAllConversations = useCallback(() => {
     if (!stompClientRef.current?.connected) return;
-    unsubscribeAll(); // Clear old
+    unsubscribeAll();
     conversations.forEach((conv) => {
       console.log('📡 Admin subscribe to conv:', conv.id);
       const sub = stompClientRef.current.subscribe(`/topic/conversations/${conv.id}`, (msg) => {
@@ -117,7 +183,6 @@ const AdminChatPage = () => {
         }
         if (!newMsg.sender || !newMsg.id) return;
 
-        // Update selected nếu đang mở
         if (selectedConv?.id === conv.id) {
           setMessages((prev) => {
             if (prev.some(m => m.id === newMsg.id)) return prev;
@@ -125,18 +190,16 @@ const AdminChatPage = () => {
           });
         }
 
-        // 👈 Update list: add msg & re-sort (newest conv lên đầu real-time)
         setConversations((prevConvs) => {
           const updatedConvs = prevConvs.map((c) => {
             if (c.id === conv.id) {
               const updatedConv = { ...c };
               updatedConv.messages = [...(updatedConv.messages || []), newMsg];
-              updatedConv.messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)); // Asc cho detail
+              updatedConv.messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
               return updatedConv;
             }
             return c;
           });
-          // Re-sort desc theo last msg (newest on top, bubble up)
           return updatedConvs.sort((a, b) => {
             const aLast = a.messages?.[a.messages.length - 1]?.createdAt ? new Date(a.messages[a.messages.length - 1].createdAt) : new Date(0);
             const bLast = b.messages?.[b.messages.length - 1]?.createdAt ? new Date(b.messages[b.messages.length - 1].createdAt) : new Date(0);
@@ -144,7 +207,6 @@ const AdminChatPage = () => {
           });
         });
 
-        // Auto mark read từ customer
         if (newMsg.sender.id !== adminUserId && !newMsg.isRead) {
           messagingService.markAsRead(newMsg.id).catch(console.error);
         }
@@ -153,13 +215,11 @@ const AdminChatPage = () => {
     });
   }, [conversations, selectedConv?.id, adminUserId]);
 
-  // Unsubscribe all
   const unsubscribeAll = useCallback(() => {
     subscriptionsRef.current.forEach((sub) => sub.unsubscribe());
     subscriptionsRef.current.clear();
   }, []);
 
-  // Load conversations (sort desc newest on top)
   const loadConversations = useCallback(async () => {
     try {
       setLoading(true);
@@ -169,14 +229,12 @@ const AdminChatPage = () => {
         (conv.author.id === adminUserId && conv.recipient.role === 'CUSTOMER') ||
         (conv.recipient.id === adminUserId && conv.author.role === 'CUSTOMER')
       );
-      // Sort messages asc cho mỗi conv
       const processedConvs = adminConvs.map(conv => {
         if (conv.messages) {
           conv.messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
         }
         return conv;
       });
-      // Sort convs desc theo last msg (newest on top)
       const sortedConvs = processedConvs.sort((a, b) => {
         const aLast = a.messages?.length > 0 ? new Date(a.messages[a.messages.length - 1].createdAt) : new Date(0);
         const bLast = b.messages?.length > 0 ? new Date(b.messages[b.messages.length - 1].createdAt) : new Date(0);
@@ -192,14 +250,12 @@ const AdminChatPage = () => {
     }
   }, [adminUserId]);
 
-  // Load selected conversation
   const loadConversation = useCallback(async (convId) => {
     try {
       setConvLoading(true);
       const res = await messagingService.getConversation(convId);
       const conv = res?.data;
       setSelectedConv(conv);
-      // Sort messages asc
       const sortedMsgs = (conv?.messages || []).sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
       setMessages(sortedMsgs);
     } catch (err) {
@@ -210,7 +266,6 @@ const AdminChatPage = () => {
     }
   }, []);
 
-  // Send message
   const sendMessage = useCallback(async () => {
     if (!input.trim() || !selectedConv?.id) return;
     try {
@@ -222,11 +277,9 @@ const AdminChatPage = () => {
         });
         console.log('📤 Admin WS sent');
       } else {
-        // Fallback REST + local update
         const res = await messagingService.sendMessage(selectedConv.id, null, input);
         if (res.data && res.data.id) {
           setMessages((prev) => [...prev, res.data]);
-          // Update list convs real-time
           setConversations((prevConvs) => {
             const updated = prevConvs.map((c) => {
               if (c.id === selectedConv.id) {
@@ -252,7 +305,25 @@ const AdminChatPage = () => {
     }
   }, [input, selectedConv?.id, stompClientRef.current?.connected]);
 
-  // Effects
+  // Helper function to group messages by date
+  const groupMessagesByDate = useMemo(() => {
+    const grouped = [];
+    let currentDate = '';
+
+    messages.forEach((msg, index) => {
+      const msgDate = new Date(msg.createdAt).toDateString();
+      
+      if (msgDate !== currentDate) {
+        currentDate = msgDate;
+        grouped.push({ ...msg, showDate: true });
+      } else {
+        grouped.push({ ...msg, showDate: false });
+      }
+    });
+
+    return grouped;
+  }, [messages]);
+
   useEffect(() => {
     if (!isAuthLoading && user?.role === 'ADMIN') {
       loadConversations();
@@ -283,7 +354,6 @@ const AdminChatPage = () => {
     setSelectedConv(conv);
   };
 
-  // 👈 Memoized conversations for List to avoid re-renders causing DOM issues
   const memoizedConversations = useMemo(() => conversations, [conversations]);
 
   if (loading || isAuthLoading) {
@@ -295,97 +365,225 @@ const AdminChatPage = () => {
   }
 
   return (
-    <Layout style={{ height: '100vh' }}>
-      {/* Danh sách conversations bên trái - real-time, newest on top */}
-      <Layout.Sider width={300} style={{ background: '#fff', borderRight: '1px solid #f0f0f0' }}>
-        <Title level={4} style={{ padding: '16px' }}>Danh sách chat</Title>
-        <List
-          dataSource={memoizedConversations} // 👈 Use memoized to stabilize
-          loading={loading}
-          renderItem={(conv) => {
-            const otherUser = conv.author.id === adminUserId ? conv.recipient : conv.author;
-            const lastMsg = conv.messages?.length > 0 ? conv.messages[conv.messages.length - 1] : null;
-            // 👈 Format last msg preview như Messenger: customer "Tên: tin nhắn", admin chỉ "tin nhắn"
-            const lastMsgPreview = lastMsg ? (
-              lastMsg.sender.id === adminUserId 
-                ? `${lastMsg.content?.substring(0, 50)}...` 
-                : `${otherUser.username || otherUser.email}: ${lastMsg.content?.substring(0, 50)}...`
-            ) : 'Chưa có tin nhắn';
-            return (
-              <List.Item
-                key={conv.id} // 👈 Stable key
-                style={{ cursor: 'pointer', borderBottom: '1px solid #f0f0f0' }}
-                onClick={() => handleConvSelect(conv)}
-                className={selectedConv?.id === conv.id ? 'ant-list-item-active' : ''}
-              >
-                <List.Item.Meta
-                  avatar={<Avatar icon={<UserOutlined />} src={otherUser.avatar} />}
-                  title={otherUser.username || otherUser.email}
-                  description={
-                    <div>
-                      <span style={{ color: lastMsg ? (lastMsg.isRead ? '#999' : '#1890ff') : '#999' }}>
-                        {lastMsgPreview}
-                      </span>
-                      <br />
-                      <small style={{ color: '#999' }}>
-                        {lastMsg ? new Date(lastMsg.createdAt).toLocaleString() : ''}
-                      </small>
-                    </div>
-                  }
-                />
-              </List.Item>
-            );
-          }}
-          locale={{ emptyText: <Empty description="Chưa có cuộc trò chuyện nào" /> }}
-        />
+    <Layout style={{ height: '100vh', overflow: 'hidden' }}>
+      {/* Danh sách conversations bên trái - Fixed layout */}
+      <Layout.Sider 
+        width={320} 
+        style={{ 
+          background: '#fff', 
+          borderRight: '1px solid #e0e0e0',
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column'
+        }}
+      >
+        <div style={{ 
+          padding: '16px', 
+          borderBottom: '1px solid #e0e0e0',
+          background: '#fff',
+          flexShrink: 0
+        }}>
+          <Title level={4} style={{ margin: 0, color: '#1c1e21' }}>Tin nhắn</Title>
+        </div>
+        <div style={{ flex: 1, overflow: 'hidden' }}>
+          <List
+            dataSource={memoizedConversations}
+            loading={loading}
+            style={{ height: '100%', overflow: 'auto' }}
+            renderItem={(conv) => {
+              const otherUser = conv.author.id === adminUserId ? conv.recipient : conv.author;
+              const lastMsg = conv.messages?.length > 0 ? conv.messages[conv.messages.length - 1] : null;
+              const lastMsgPreview = lastMsg ? (
+                lastMsg.sender.id === adminUserId 
+                  ? `Bạn: ${lastMsg.content?.substring(0, 30)}${lastMsg.content?.length > 30 ? '...' : ''}` 
+                  : `${lastMsg.content?.substring(0, 30)}${lastMsg.content?.length > 30 ? '...' : ''}`
+              ) : 'Bắt đầu trò chuyện';
+              
+              const isActive = selectedConv?.id === conv.id;
+              
+              return (
+                <List.Item
+                  key={conv.id}
+                  style={{ 
+                    cursor: 'pointer', 
+                    borderBottom: '1px solid #f0f0f0',
+                    padding: '12px 16px',
+                    background: isActive ? '#f0f2f5' : '#fff',
+                    borderLeft: isActive ? '3px solid #0084ff' : '3px solid transparent',
+                  }}
+                  onClick={() => handleConvSelect(conv)}
+                >
+                  <List.Item.Meta
+                    avatar={
+                      <Avatar 
+                        size={48} 
+                        icon={<UserOutlined />} 
+                        src={otherUser.avatar}
+                        style={{ border: isActive ? '2px solid #0084ff' : '2px solid transparent' }}
+                      />
+                    }
+                    title={
+                      <Text strong style={{ color: isActive ? '#0084ff' : '#1c1e21' }}>
+                        {otherUser.username || otherUser.email}
+                      </Text>
+                    }
+                    description={
+                      <div>
+                        <Text 
+                          style={{ 
+                            color: lastMsg ? (lastMsg.isRead ? '#65676b' : '#0084ff') : '#65676b',
+                            fontSize: '13px'
+                          }}
+                        >
+                          {lastMsgPreview}
+                        </Text>
+                        <br />
+                        {lastMsg && (
+                          <small style={{ color: '#8a8d91', fontSize: '11px' }}>
+                            {formatConversationTime(lastMsg.createdAt)}
+                          </small>
+                        )}
+                      </div>
+                    }
+                  />
+                </List.Item>
+              );
+            }}
+            locale={{ emptyText: <Empty description="Chưa có cuộc trò chuyện nào" /> }}
+          />
+        </div>
       </Layout.Sider>
 
-      {/* Chi tiết chat bên phải */}
-      <Layout style={{ background: '#fafafa' }}>
-        <Content style={{ padding: 0, overflow: 'hidden' }}>
+      {/* Chi tiết chat bên phải - Messenger/Zalo style */}
+      <Layout style={{ background: '#f0f2f5', overflow: 'hidden' }}>
+        <Content style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           {convLoading ? (
-            <div style={{ textAlign: 'center', padding: 50 }}>
+            <div style={{ textAlign: 'center', padding: 50, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Spin tip="Đang tải tin nhắn..." />
             </div>
           ) : selectedConv ? (
             <>
+              {/* Header */}
               <div style={{ 
-                height: 'calc(100vh - 64px - 48px)',
-                overflowY: 'auto', 
-                padding: '16px',
-                backgroundColor: '#fafafa',
-                display: 'flex',
-                flexDirection: 'column',
+                padding: '12px 16px', 
+                borderBottom: '1px solid #e0e0e0', 
+                background: '#fff',
+                flexShrink: 0
               }}>
-                {messages.map((msg) => (
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  <Avatar 
+                    size={40} 
+                    icon={<UserOutlined />} 
+                    src={selectedConv.author.id === adminUserId ? selectedConv.recipient.avatar : selectedConv.author.avatar}
+                  />
+                  <div style={{ marginLeft: 12 }}>
+                    <Text strong style={{ fontSize: '16px' }}>
+                      {selectedConv.author.id === adminUserId ? selectedConv.recipient.username || selectedConv.recipient.email : selectedConv.author.username || selectedConv.author.email}
+                    </Text>
+                    {/* Đã bỏ chữ "Đang hoạt động" */}
+                  </div>
+                </div>
+              </div>
+
+              {/* Messages Area */}
+              <div 
+                ref={messagesContainerRef}
+                style={{ 
+                  flex: 1,
+                  overflowY: 'auto',
+                  padding: '16px',
+                  background: '#f0f2f5',
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                {groupMessagesByDate.map((msg, index) => (
                   <MessageBubble
-                    key={msg.id} // 👈 Stable key
+                    key={msg.id}
                     msg={msg}
                     isOwn={msg.sender.id === adminUserId}
                     adminUserId={adminUserId}
+                    showDate={msg.showDate}
                   />
                 ))}
                 <div ref={messagesEndRef} />
               </div>
-              <div style={{ padding: '16px', borderTop: '1px solid #f0f0f0', background: '#fff' }}>
+
+              {/* Input Area */}
+              <div style={{ 
+                padding: '16px', 
+                borderTop: '1px solid #e0e0e0', 
+                background: '#fff',
+                flexShrink: 0
+              }}>
                 <Input
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Nhập tin nhắn..."
                   onPressEnter={sendMessage}
-                  suffix={<SendOutlined onClick={sendMessage} style={{ color: '#1890ff', cursor: 'pointer' }} />}
-                  style={{ borderRadius: 20 }}
+                  suffix={
+                    <SendOutlined 
+                      onClick={sendMessage} 
+                      style={{ 
+                        color: input.trim() ? '#0084ff' : '#c4c4c4', 
+                        cursor: input.trim() ? 'pointer' : 'not-allowed',
+                        fontSize: '16px'
+                      }} 
+                    />
+                  }
+                  style={{ 
+                    borderRadius: '20px',
+                    padding: '8px 16px',
+                    fontSize: '14px'
+                  }}
                   disabled={convLoading}
                 />
               </div>
             </>
           ) : (
-            <div style={{ textAlign: 'center', padding: 50, color: '#999' }}>
-              <Empty description="Chọn một cuộc trò chuyện để bắt đầu" />
+            <div style={{ 
+              textAlign: 'center', 
+              padding: 50, 
+              color: '#999', 
+              flex: 1,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              <Empty 
+                description="Chọn một cuộc trò chuyện để bắt đầu"
+                imageStyle={{ height: 80 }}
+              />
             </div>
           )}
         </Content>
       </Layout>
+
+      {/* Custom CSS */}
+      <style jsx>{`
+        .ant-list-item-active {
+          background-color: #f0f2f5 !important;
+        }
+        
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+          width: 6px;
+        }
+        
+        ::-webkit-scrollbar-track {
+          background: #f1f1f1;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+          background: #c1c1c1;
+          border-radius: 3px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+          background: #a8a8a8;
+        }
+      `}</style>
     </Layout>
   );
 };

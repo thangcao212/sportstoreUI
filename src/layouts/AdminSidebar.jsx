@@ -60,6 +60,9 @@ const AdminSidebar = () => {
         <Menu.Item key="/admin/reviews" icon={<CommentOutlined />}>
           <Link to="/admin/reviews">Đánh giá</Link>
         </Menu.Item>
+         <Menu.Item key="/admin/banners" icon={<CommentOutlined />}>
+          <Link to="/admin/banners">Banners</Link>
+        </Menu.Item>
         <Menu.Item key="/admin/chats" icon={<MessageOutlined />}>
   <Link to="/admin/chats">Chat hỗ trợ</Link>
 </Menu.Item>

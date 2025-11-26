@@ -4,12 +4,13 @@ import {
   Row, Col, Typography, Button, Image, message, Space, Radio, Spin, InputNumber, Breadcrumb, Tabs, Divider, Tooltip, Alert,
   Rate, Upload, Form, Input, Card, Avatar, Collapse, Modal, Pagination, Empty
 } from 'antd';
-import { HeartOutlined, ShoppingOutlined, CarOutlined, MinusOutlined, PlusOutlined, InfoCircleOutlined, StarFilled, UserOutlined, CameraOutlined, SendOutlined, MessageOutlined } from '@ant-design/icons';
+import { HeartOutlined, HeartFilled, ShoppingOutlined, CarOutlined, MinusOutlined, PlusOutlined, InfoCircleOutlined, StarFilled, UserOutlined, CameraOutlined, SendOutlined, MessageOutlined } from '@ant-design/icons';
 import productService from '../api/productService';
 import cartService from '../api/cartService';
-import reviewService from '../api/reviewService'; // NEW: Import reviewService
+import reviewService from '../api/reviewService';
 import useAuth from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
+import wishlistService from '../api/wishlistService';
 
 const { Title, Text, Paragraph } = Typography;
 const { TabPane } = Tabs;
@@ -25,22 +26,32 @@ const ProductDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [previewImage, setPreviewImage] = useState('');
   const [quantityError, setQuantityError] = useState('');
-  const [reviews, setReviews] = useState([]); // NEW: State for reviews
-  const [reviewsLoading, setReviewsLoading] = useState(false); // NEW: Loading for reviews
-  const [reviewPage, setReviewPage] = useState(0); // NEW: Pagination for reviews
-  const [reviewTotal, setReviewTotal] = useState(0); // NEW: Total reviews
-  const [showReviewForm, setShowReviewForm] = useState(false); // NEW: Modal for review form
-  const [form] = Form.useForm(); // NEW: Form for review submission
+  const [reviews, setReviews] = useState([]);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewPage, setReviewPage] = useState(0);
+  const [reviewTotal, setReviewTotal] = useState(0);
+  const [showReviewForm, setShowReviewForm] = useState(false);
+  const [form] = Form.useForm();
   const { isAuthenticated, setIntendedPath } = useAuth();
   const navigate = useNavigate();
+  
+  // Thêm state để theo dõi wishlist status
+  const [isInWishlist, setIsInWishlist] = useState(false);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
 
   useEffect(() => {
     fetchProduct();
   }, [id]);
 
   useEffect(() => {
+    if (product?.id && isAuthenticated) {
+      checkWishlistStatus();
+    }
+  }, [product?.id, isAuthenticated]);
+
+  useEffect(() => {
     if (product?.id) {
-      fetchReviews(0); // NEW: Fetch reviews on product load
+      fetchReviews(0);
     }
   }, [product?.id]);
 
@@ -63,13 +74,29 @@ const ProductDetailPage = () => {
     }
   };
 
-  // NEW: Fetch reviews function
+  // Hàm kiểm tra sản phẩm có trong wishlist không
+  const checkWishlistStatus = async () => {
+    if (!isAuthenticated) return;
+    
+    try {
+      setWishlistLoading(true);
+      const res = await wishlistService.getMyWishlist();
+      const wishlistItems = res?.data?.items || res?.items || [];
+      const productInWishlist = wishlistItems.some(item => item.productId === product?.id);
+      setIsInWishlist(productInWishlist);
+    } catch (err) {
+      console.error('Error checking wishlist status:', err);
+    } finally {
+      setWishlistLoading(false);
+    }
+  };
+
   const fetchReviews = async (page = 0, size = 10) => {
     setReviewsLoading(true);
     try {
       const apiRes = await reviewService.getReviewsByProduct(id, page, size);
-      setReviews(apiRes.data || []); // FIXED: apiRes.data.data for the list
-      setReviewTotal(apiRes.totalElements || 0); // FIXED: apiRes.data.totalElements
+      setReviews(apiRes.data || []);
+      setReviewTotal(apiRes.totalElements || 0);
     } catch (err) {
       message.error('Không thể tải đánh giá sản phẩm.');
       setReviews([]);
@@ -78,13 +105,11 @@ const ProductDetailPage = () => {
     }
   };
 
-  // NEW: Handle review pagination
   const handleReviewPageChange = (page) => {
     setReviewPage(page - 1);
     fetchReviews(page - 1);
   };
 
-  // NEW: Handle submit review
   const handleSubmitReview = async (values) => {
     if (!isAuthenticated) {
       message.warning('Vui lòng đăng nhập để đánh giá sản phẩm.');
@@ -98,19 +123,19 @@ const ProductDetailPage = () => {
         rating: values.rating,
         comment: values.comment,
       };
-      // FIXED: Map fileList to originFileObj for upload
       const imageFiles = values.images?.map(file => file.originFileObj).filter(Boolean) || [];
       await reviewService.createReview(reviewData, imageFiles);
       message.success('Đánh giá của bạn đã được gửi thành công!');
       form.resetFields();
       setShowReviewForm(false);
-      fetchReviews(0); // Refresh reviews
+      fetchReviews(0);
+      // Refresh product data to update averageRating and reviewCount
+      fetchProduct();
     } catch (err) {
       message.error(err.message || 'Lỗi khi gửi đánh giá.');
     }
   };
 
-  // NEW: Render review item without Comment component
   const renderReviewItem = (reviewItem) => {
     const { review, replies } = reviewItem;
     return (
@@ -169,6 +194,37 @@ const ProductDetailPage = () => {
 
   const getSelectedStock = () => {
     return product.sizes?.find((s) => s.size === selectedSize)?.stockQuantity || 0;
+  };
+
+  const handleWishlistToggle = async () => {
+    if (!isAuthenticated) {
+      const currentPath = window.location.pathname + window.location.search;
+      console.log('Saving intendedPath:', currentPath);
+      setIntendedPath(currentPath);
+      localStorage.setItem('intendedPath', currentPath);
+      message.warning('Vui lòng đăng nhập để thêm sản phẩm vào danh sách yêu thích.');
+      navigate('/login');
+      return;
+    }
+
+    try {
+      setWishlistLoading(true);
+      if (isInWishlist) {
+        // Xóa khỏi wishlist
+        await wishlistService.removeFromWishlist(product.id);
+        setIsInWishlist(false);
+        message.success('Đã xóa sản phẩm khỏi danh sách yêu thích.');
+      } else {
+        // Thêm vào wishlist
+        await wishlistService.addToWishlist(product.id);
+        setIsInWishlist(true);
+        message.success('Sản phẩm đã được thêm vào danh sách yêu thích.');
+      }
+    } catch (err) {
+      message.error(err.message || 'Có lỗi xảy ra khi thao tác với danh sách yêu thích.');
+    } finally {
+      setWishlistLoading(false);
+    }
   };
 
   const handleAddToCart = async () => {
@@ -247,10 +303,10 @@ const ProductDetailPage = () => {
   );
 
   const currentSelectedSizeStock = getSelectedStock();
-  // FIXED: Compute average from loaded reviews (approximate, since paginated)
-  const averageRating = reviews.length > 0 
-    ? reviews.reduce((acc, r) => acc + r.review.rating, 0) / reviews.length 
-    : (product.averageRating || 0);
+  
+  // FIXED: Sử dụng averageRating và reviewCount từ API product data
+  const averageRating = product.averageRating || 0;
+  const reviewCount = product.reviewCount || 0;
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px 16px', backgroundColor: '#fafafa', minHeight: '100vh' }}>
@@ -330,11 +386,11 @@ const ProductDetailPage = () => {
               <Text style={{ fontSize: '14px', color: '#8c8c8c', textDecoration: 'line-through' }}>(Giá gốc: {((product.price * 1.1) || product.price)?.toLocaleString('vi-VN')} đ)</Text>
             </div>
 
-            {/* NEW: Display average rating */}
+            {/* FIXED: Hiển thị averageRating và reviewCount từ API */}
             <div style={{ display: 'flex', alignItems: 'center', marginBottom: '20px', padding: '12px', backgroundColor: '#f8f9fa', borderRadius: '6px' }}>
               <Rate disabled value={averageRating} style={{ fontSize: '16px', color: '#E0CDB6' }} />
               <Text style={{ marginLeft: '8px', fontSize: '16px', fontWeight: 500, color: '#1a1a1a' }}>
-                {averageRating.toFixed(1)} ({reviewTotal} đánh giá)
+                {averageRating.toFixed(1)} ({reviewCount} đánh giá)
               </Text>
             </div>
 
@@ -458,28 +514,43 @@ const ProductDetailPage = () => {
               >
                 Thêm vào giỏ hàng
               </Button>
+              
+              {/* Nút Wishlist với trạng thái động */}
               <Button
                 size="large"
                 block
-                icon={<HeartOutlined />}
+                icon={isInWishlist ? <HeartFilled /> : <HeartOutlined />}
+                loading={wishlistLoading}
                 style={{
                   height: '56px',
                   fontWeight: '600',
                   fontSize: '16px',
-                  color: '#262626',
-                  borderColor: '#d9d9d9',
-                  background: '#fff',
+                  color: isInWishlist ? '#eb2f96' : '#262626',
+                  borderColor: isInWishlist ? '#eb2f96' : '#d9d9d9',
+                  background: isInWishlist ? '#fff0f6' : '#fff',
                   borderRadius: '8px',
                   textTransform: 'none',
                   letterSpacing: '0.5px',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
+                  boxShadow: isInWishlist ? '0 2px 8px rgba(235, 47, 150, 0.1)' : '0 2px 8px rgba(0,0,0,0.05)',
                   transition: 'all 0.3s ease-in-out',
                 }}
-                onClick={() => message.info('Đã thêm vào Danh sách yêu thích!')}
-                onMouseEnter={(e) => e.target.style.backgroundColor = '#f5f5f5'}
-                onMouseLeave={(e) => e.target.style.backgroundColor = '#fff'}
+                onClick={handleWishlistToggle}
+                onMouseEnter={(e) => {
+                  if (isInWishlist) {
+                    e.target.style.background = '#ffebf3';
+                  } else {
+                    e.target.style.background = '#f5f5f5';
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (isInWishlist) {
+                    e.target.style.background = '#fff0f6';
+                  } else {
+                    e.target.style.background = '#fff';
+                  }
+                }}
               >
-                Thêm vào yêu thích
+                {isInWishlist ? 'Đã thêm vào yêu thích' : 'Thêm vào yêu thích'}
               </Button>
             </Space>
 
@@ -541,8 +612,8 @@ const ProductDetailPage = () => {
                 </div>
               </TabPane>
 
-              {/* NEW: Reviews Tab */}
-              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Đánh giá ({reviewTotal})</span>} key="2">
+              {/* FIXED: Tab đánh giá sử dụng reviewCount từ API */}
+              <TabPane tab={<span style={{ fontSize: '16px', fontWeight: 600, padding: '12px 8px' }}>Đánh giá ({reviewCount})</span>} key="2">
                 <div style={{ padding: '32px 0' }}>
                   {isAuthenticated && (
                     <div style={{ marginBottom: '24px', padding: '16px', backgroundColor: '#f8f9fa', borderRadius: '8px', border: '1px dashed #E0CDB6' }}>
@@ -618,7 +689,7 @@ const ProductDetailPage = () => {
         </Col>
       </Row>
 
-      {/* NEW: Review Modal/Form */}
+      {/* Review Modal/Form */}
       <Modal
         title="Viết đánh giá cho sản phẩm"
         open={showReviewForm}

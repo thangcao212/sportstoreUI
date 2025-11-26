@@ -12,6 +12,7 @@ import {
   Popconfirm,
   Space,
   Typography,
+  Tag,
 } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined, ReloadOutlined } from "@ant-design/icons";
 import api from "../../api/axiosConfig";
@@ -27,16 +28,16 @@ const AdminCouponListPage = () => {
   const [editingCoupon, setEditingCoupon] = useState(null);
   const [form] = Form.useForm();
 
-  // ✅ Gọi API lấy danh sách
   const fetchCoupons = async (page = 1, size = 10) => {
     try {
       setLoading(true);
       const res = await api.get(`/api/coupons?page=${page - 1}&size=${size}`);
-      // 👈 Fix: setCoupons(res.data.data || []) thay vì res.content (vì ApiResponse.data là PageResponse, data là array)
       setCoupons(res.data.data || []);
-      // 👈 Fix: total từ res.data.totalElements
-      setPagination({ current: page, pageSize: size, total: res.data.totalElements || 0 });
-      console.log('Fetched coupons:', res.data.data); // 👈 Debug: Log để check data
+      setPagination({
+        current: page,
+        pageSize: size,
+        total: res.data.totalElements || 0,
+      });
     } catch (error) {
       message.error("Không thể tải danh sách mã giảm giá");
       console.error(error);
@@ -49,7 +50,6 @@ const AdminCouponListPage = () => {
     fetchCoupons();
   }, []);
 
-  // ✅ Submit form tạo / sửa
   const handleSubmit = async (values) => {
     try {
       const payload = {
@@ -69,58 +69,69 @@ const AdminCouponListPage = () => {
       setModalVisible(false);
       form.resetFields();
       setEditingCoupon(null);
-      // 👈 Fix: Reset về page 1 sau khi tạo/sửa để chắc chắn thấy data mới
-      setPagination(prev => ({ ...prev, current: 1 }));
       fetchCoupons(1, pagination.pageSize);
     } catch (error) {
-      message.error(error.message || "Lưu thất bại");
+      const msg = error.response?.data?.message || error.message || "Lưu thất bại";
+      message.error(msg);
     }
   };
 
-  // ✅ Xoá coupon
   const handleDelete = async (id) => {
     try {
       await api.delete(`/api/coupons/${id}`);
-      message.success("Xoá mã giảm giá thành công");
-      // 👈 Fix: Reset về page 1 sau khi xóa để tránh lỗi nếu page hiện tại trống
-      setPagination(prev => ({ ...prev, current: 1 }));
-      fetchCoupons(1, pagination.pageSize);
+      message.success("Xoá thành công");
+      fetchCoupons(pagination.current, pagination.pageSize);
     } catch (error) {
-      message.error(error.message || "Xoá thất bại");
+      message.error("Xoá thất bại");
     }
   };
 
   const columns = [
-    { title: "Mã", dataIndex: "code", key: "code" },
+    { title: "Mã", dataIndex: "code", key: "code", render: (t) => <b>{t}</b> },
     { title: "Mô tả", dataIndex: "description", key: "description" },
     {
       title: "Loại",
       dataIndex: "type",
       key: "type",
-      render: (type) => (type === "FIXED" ? "Giảm tiền" : "Giảm %"),
+      render: (type) => (
+        <Tag color={type === "FIXED" ? "green" : "volcano"}>
+          {type === "FIXED" ? "Giảm tiền" : "Giảm %"}
+        </Tag>
+      ),
     },
     {
       title: "Giảm giá",
       key: "discount",
-      render: (_, record) =>
-        record.type === "FIXED"
-          ? `${record.discountAmount}₫`
-          : `${record.discountPercentage}%`,
+      render: (_, record) => {
+        if (record.type === "FIXED") {
+          return <b>{record.discountAmount?.toLocaleString()}₫</b>;
+        }
+        return (
+          <span>
+            <b>{record.discountPercentage}%</b>
+            {record.maxDiscountAmount && (
+              <Tag color="red" style={{ marginLeft: 8 }}>
+                Tối đa {record.maxDiscountAmount.toLocaleString()}₫
+              </Tag>
+            )}
+          </span>
+        );
+      },
     },
     {
-      title: "Giá trị tối thiểu",
+      title: "Đơn tối thiểu",
       dataIndex: "minOrderValue",
-      render: (v) => `${v?.toLocaleString()}₫`,
+      render: (v) => v?.toLocaleString() + "₫" || "0₫",
     },
     {
-      title: "Bắt đầu",
-      dataIndex: "startDate",
-      render: (d) => dayjs(d).format("DD/MM/YYYY HH:mm"),
-    },
-    {
-      title: "Kết thúc",
-      dataIndex: "endDate",
-      render: (d) => dayjs(d).format("DD/MM/YYYY HH:mm"),
+      title: "Hiệu lực",
+      key: "date",
+      render: (_, r) => (
+        <span>
+          {dayjs(r.startDate).format("DD/MM HH:mm")} →{" "}
+          {dayjs(r.endDate).format("DD/MM HH:mm")}
+        </span>
+      ),
     },
     {
       title: "Hành động",
@@ -129,6 +140,7 @@ const AdminCouponListPage = () => {
         <Space>
           <Button
             icon={<EditOutlined />}
+            size="small"
             onClick={() => {
               setEditingCoupon(record);
               setModalVisible(true);
@@ -139,11 +151,8 @@ const AdminCouponListPage = () => {
               });
             }}
           />
-          <Popconfirm
-            title="Xác nhận xoá?"
-            onConfirm={() => handleDelete(record.id)}
-          >
-            <Button danger icon={<DeleteOutlined />} />
+          <Popconfirm title="Xác nhận xoá?" onConfirm={() => handleDelete(record.id)}>
+            <Button danger icon={<DeleteOutlined />} size="small" />
           </Popconfirm>
         </Space>
       ),
@@ -152,23 +161,29 @@ const AdminCouponListPage = () => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Space style={{ marginBottom: 16 }}>
-        <Title level={3}>🎟️ Quản lý mã giảm giá</Title>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => {
-            setEditingCoupon(null);
-            form.resetFields();
-            setModalVisible(true);
-          }}
-        >
-          Thêm mã
-        </Button>
-        {/* 👈 Fix: Reload dùng current page thay vì default page=1 */}
-        <Button icon={<ReloadOutlined />} onClick={() => fetchCoupons(pagination.current, pagination.pageSize)}>
-          Làm mới
-        </Button>
+      <Space style={{ marginBottom: 16, width: "100%" }} direction="vertical">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Title level={3}>Quản lý mã giảm giá</Title>
+          <Space>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={() => {
+                setEditingCoupon(null);
+                form.resetFields();
+                setModalVisible(true);
+              }}
+            >
+              Thêm mã mới
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => fetchCoupons(pagination.current, pagination.pageSize)}
+            >
+              Làm mới
+            </Button>
+          </Space>
+        </div>
       </Space>
 
       <Table
@@ -177,36 +192,36 @@ const AdminCouponListPage = () => {
         rowKey="id"
         loading={loading}
         pagination={{
-          current: pagination.current,
-          pageSize: pagination.pageSize,
-          total: pagination.total,
+          ...pagination,
           onChange: (page, pageSize) => fetchCoupons(page, pageSize),
         }}
       />
 
-      {/* Modal Thêm / Sửa */}
+      {/* MODAL THÊM / SỬA */}
       <Modal
-        title={editingCoupon ? "Chỉnh sửa mã giảm giá" : "Thêm mã giảm giá"}
+        title={editingCoupon ? "Chỉnh sửa mã giảm giá" : "Tạo mã giảm giá mới"}
         open={modalVisible}
         onCancel={() => {
           setModalVisible(false);
           setEditingCoupon(null);
+          form.resetFields();
         }}
         onOk={() => form.submit()}
         okText="Lưu"
         cancelText="Huỷ"
+        width={600}
       >
         <Form form={form} layout="vertical" onFinish={handleSubmit}>
           <Form.Item
             name="code"
             label="Mã giảm giá"
-            rules={[{ required: true, message: "Nhập mã giảm giá" }]}
+            rules={[{ required: true, message: "Vui lòng nhập mã" }]}
           >
-            <Input placeholder="VD: SALE50" />
+            <Input placeholder="SALE50, FREESHIP,..." style={{ textTransform: "uppercase" }} />
           </Form.Item>
 
-          <Form.Item name="description" label="Mô tả">
-            <Input.TextArea rows={2} />
+          <Form.Item name="description" label="Mô tả (tuỳ chọn)">
+            <Input.TextArea rows={2} placeholder="Giảm 30% tối đa 500k cho đơn từ 1 triệu..." />
           </Form.Item>
 
           <Form.Item
@@ -214,15 +229,17 @@ const AdminCouponListPage = () => {
             label="Loại giảm giá"
             rules={[{ required: true, message: "Chọn loại giảm giá" }]}
           >
-            <Select>
+            <Select placeholder="Chọn loại">
               <Select.Option value="FIXED">Giảm tiền cố định</Select.Option>
-              <Select.Option value="PERCENTAGE">Giảm phần trăm</Select.Option>
+              <Select.Option value="PERCENTAGE">Giảm theo phần trăm</Select.Option>
             </Select>
           </Form.Item>
 
+          {/* DYNAMIC FIELD: FIXED vs PERCENTAGE */}
           <Form.Item shouldUpdate noStyle>
             {({ getFieldValue }) => {
               const type = getFieldValue("type");
+
               if (type === "FIXED") {
                 return (
                   <Form.Item
@@ -230,18 +247,67 @@ const AdminCouponListPage = () => {
                     label="Số tiền giảm (₫)"
                     rules={[{ required: true, message: "Nhập số tiền giảm" }]}
                   >
-                    <InputNumber min={1000} step={1000} style={{ width: "100%" }} />
+                    <InputNumber
+                      min={1000}
+                      step={1000}
+                      style={{ width: "100%" }}
+                      formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
+                      parser={(value) => value.replace(/\$\s?|(,*)/g, "")}
+                    />
                   </Form.Item>
                 );
-              } else if (type === "PERCENTAGE") {
+              }
+
+              if (type === "PERCENTAGE") {
                 return (
-                  <Form.Item
-                    name="discountPercentage"
-                    label="Phần trăm giảm (%)"
-                    rules={[{ required: true, message: "Nhập phần trăm giảm" }]}
-                  >
-                    <InputNumber min={1} max={100} style={{ width: "100%" }} />
-                  </Form.Item>
+                  <>
+                    <Form.Item
+                      name="discountPercentage"
+                      label="Phần trăm giảm (%)"
+                      rules={[
+                        { required: true, message: "Nhập phần trăm" },
+                        { type: "number", min: 1, max: 99, message: "Phải từ 1 đến 99%" },
+                      ]}
+                    >
+                      <InputNumber min={1} max={99} style={{ width: "100%" }} />
+                    </Form.Item>
+
+                    {/* BẮT BUỘC: Giới hạn tiền giảm tối đa */}
+                    <Form.Item
+                      name="maxDiscountAmount"
+                      label={
+                        <span>
+                          Giới hạn tiền giảm tối đa (₫) <span style={{ color: "red" }}>*</span>
+                        </span>
+                      }
+                      rules={[{ required: true, message: "BẮT BUỘC nhập giới hạn tiền giảm tối đa!" }]}
+                      tooltip="Ví dụ: 30% nhưng tối đa chỉ giảm 500.000đ"
+                    >
+                      <InputNumber
+                        min={1000}
+                        step={10000}
+                        style={{ width: "100%" }}
+                        formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}
+                        parser={(value) => value.replace(/\$\s?|(,*)/g, "")}
+                      />
+                    </Form.Item>
+
+                    {/* TUỲ CHỌN: Giới hạn đơn hàng tối đa được áp */}
+                    <Form.Item
+                      name="maxApplicableOrderValue"
+                      label="Chỉ áp dụng cho đơn tối đa (₫) (tuỳ chọn)"
+                      tooltip="Nếu để trống = không giới hạn. Ví dụ: chỉ áp cho đơn dưới 5 triệu"
+                    >
+                      <InputNumber
+                        min={0}
+                        step={100000}
+                        style={{ width: "100%" }}
+                        placeholder="Ví dụ: 5000000"
+                        formatter={(value) => (value ? `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : "")}
+                        parser={(value) => value.replace(/\$\s?|(,*)/g, "")}
+                      />
+                    </Form.Item>
+                  </>
                 );
               }
               return null;
@@ -253,15 +319,15 @@ const AdminCouponListPage = () => {
             label="Giá trị đơn hàng tối thiểu (₫)"
             rules={[{ required: true, message: "Nhập giá trị tối thiểu" }]}
           >
-            <InputNumber min={0} step={1000} style={{ width: "100%" }} />
+            <InputNumber min={0} step={10000} style={{ width: "100%" }} />
           </Form.Item>
 
-          <Form.Item name="maxUsagePerUser" label="Số lần / người">
-            <InputNumber min={1} />
+          <Form.Item name="maxUsagePerUser" label="Số lần dùng mỗi người (tuỳ chọn)">
+            <InputNumber min={1} style={{ width: "100%" }} placeholder="Không giới hạn = để trống" />
           </Form.Item>
 
-          <Form.Item name="totalUsageLimit" label="Tổng lượt sử dụng">
-            <InputNumber min={1} />
+          <Form.Item name="totalUsageLimit" label="Tổng lượt sử dụng (tuỳ chọn)">
+            <InputNumber min={1} style={{ width: "100%" }} placeholder="Không giới hạn = để trống" />
           </Form.Item>
 
           <Form.Item
@@ -269,8 +335,7 @@ const AdminCouponListPage = () => {
             label="Ngày bắt đầu"
             rules={[{ required: true, message: "Chọn ngày bắt đầu" }]}
           >
-            {/* 👈 Thêm: format cho DatePicker để match payload */}
-            <DatePicker showTime style={{ width: "100%" }} format="YYYY-MM-DD HH:mm:ss" />
+            <DatePicker showTime style={{ width: "100%" }} format="DD/MM/YYYY HH:mm" />
           </Form.Item>
 
           <Form.Item
@@ -278,14 +343,13 @@ const AdminCouponListPage = () => {
             label="Ngày kết thúc"
             rules={[{ required: true, message: "Chọn ngày kết thúc" }]}
           >
-            {/* 👈 Thêm: format và disabledDate để endDate > startDate */}
-            <DatePicker 
-              showTime 
-              style={{ width: "100%" }} 
-              format="YYYY-MM-DD HH:mm:ss"
+            <DatePicker
+              showTime
+              style={{ width: "100%" }}
+              format="DD/MM/YYYY HH:mm"
               disabledDate={(current) => {
-                const startDate = form.getFieldValue('startDate');
-                return startDate ? current && current < startDate : false;
+                const start = form.getFieldValue("startDate");
+                return start && current && current < start.startOf("day");
               }}
             />
           </Form.Item>

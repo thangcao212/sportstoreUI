@@ -1,7 +1,7 @@
 // src/layouts/customerHeader/UserMenu.jsx (Cập nhật import và sử dụng)
 import React, { useState } from 'react';
 import { Dropdown, Menu, Avatar, Space } from 'antd';
-import { UserOutlined, MessageOutlined } from '@ant-design/icons'; // 👈 FIX: Import MessageOutlined từ @ant-design/icons, không từ antd
+import { UserOutlined, MessageOutlined, HeartOutlined } from '@ant-design/icons'; // 👈 FIX: Import MessageOutlined từ @ant-design/icons, không từ antd
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth'; // 👈 FIX: Đường dẫn từ src/layouts/... đến src/hooks/ – tùy cấu trúc, điều chỉnh nếu cần (e.g., '../../../hooks/useAuth')
 import ChatSupportDrawer from '../../pages/ChatSupportDrawer';// 👈 FIX: Import từ src/components/ (tạo folder nếu chưa)
@@ -17,6 +17,13 @@ const UserMenu = () => {
       {/* <Menu.Item onClick={() => navigate('/my-orders')}>Đơn hàng</Menu.Item> */}
       <Menu.Item icon={<MessageOutlined />} onClick={() => setChatVisible(true)}>
         Chat hỗ trợ
+      </Menu.Item>
+      <Menu.Item 
+        key="wishlist" 
+        icon={<HeartOutlined style={{ color: '#eb2f96' }} />} 
+        onClick={() => navigate('/wishlist')}
+      >
+        Danh sách yêu thích
       </Menu.Item>
       <Menu.Divider />
       <Menu.Item danger onClick={logout}>Đăng xuất</Menu.Item>

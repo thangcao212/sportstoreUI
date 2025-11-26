@@ -34,6 +34,14 @@ const orderService = {
     const res = await api.post(`/api/orders/${orderId}/check-payment-status`);
     return res.data; // Trả về ApiResponse<Map<String, String>>
   },
+
+  getBestSellers: async (limit = 12) => {
+    const res = await api.get('/api/orders/best-sellers', {
+      params: { limit },
+    });
+    return res.data; // Trả về ApiResponse<List<ProductCardDto>>
+  },
+
 };
 
 export default orderService;

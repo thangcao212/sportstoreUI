@@ -1,13 +1,14 @@
+// === THAY THẾ TOÀN BỘ FILE CheckoutPage.jsx ===
 // src/pages/CheckoutPage.jsx (Updated - 2-level address: province → ward direct)
 import React, { useState, useEffect } from 'react';
-import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography, Divider, Alert, Modal, Tag } from 'antd';
+import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography, Divider, Alert, Modal, Tag, Space } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { ShoppingCartOutlined, UserOutlined, EnvironmentOutlined, CreditCardOutlined, HomeOutlined, PhoneOutlined, PlusOutlined, TagOutlined, EyeOutlined } from '@ant-design/icons';
 import orderService from '../api/orderService';
 import cartService from '../api/cartService';
 import provinceService from '../api/provinceService';
 import userService from '../api/userService';
-import couponService from '../api/couponService';  // 👈 NEW: Import couponService
+import couponService from '../api/couponService';
 
 const { Option } = Select;
 const { Title, Text } = Typography;
@@ -16,16 +17,16 @@ const CheckoutPage = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [provinces, setProvinces] = useState([]);
-  const [wards, setWards] = useState([]);  // 👈 UPDATED: Chỉ wards theo province (bỏ districts)
+  const [wards, setWards] = useState([]);
   const [cart, setCart] = useState({ items: [], totalItems: 0, totalPrice: 0 });
   const [addresses, setAddresses] = useState([]);
   const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
-  const [shippingFee, setShippingFee] = useState(0);  // 👈 NEW: Preview shipping
-  const [discountAmount, setDiscountAmount] = useState(0);  // 👈 NEW: Discount from single coupon
-  const [appliedCoupon, setAppliedCoupon] = useState(null);  // 👈 UPDATED: Single {code, discount} or null
-  const [validCoupons, setValidCoupons] = useState([]);  // 👈 NEW: List of valid coupons
-  const [showCouponModal, setShowCouponModal] = useState(false);  // 👈 NEW: Modal for viewing coupons
+  const [shippingFee, setShippingFee] = useState(0);
+  const [discountAmount, setDiscountAmount] = useState(0);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [validCoupons, setValidCoupons] = useState([]);
+  const [showCouponModal, setShowCouponModal] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -41,7 +42,6 @@ const CheckoutPage = () => {
         const addressesRes = await userService.getAddresses();
         setAddresses(addressesRes.data || []);
 
-        // 👈 NEW: Fetch valid coupons based on subtotal (no shipping yet)
         if (cartRes.data?.totalPrice > 0) {
           const couponsRes = await couponService.getValidCoupons(cartRes.data.totalPrice);
           setValidCoupons(couponsRes || []);
@@ -55,7 +55,6 @@ const CheckoutPage = () => {
     fetchInitialData();
   }, []);
 
-  // 👈 UPDATED: Load wards directly on province change (bỏ districts)
   const handleProvinceChange = async (provinceCode) => {
     form.setFieldsValue({ wardCode: undefined });
     setWards([]);
@@ -63,10 +62,8 @@ const CheckoutPage = () => {
       try {
         const res = await provinceService.getWardsByProvince(provinceCode);
         setWards(res || []);
-        // 👈 NEW: Calculate shipping preview (match backend rule)
         const fee = (provinceCode >= 1 && provinceCode <= 10) ? 20000 : 30000;
         setShippingFee(fee);
-        // 👈 NEW: Refetch valid coupons with updated total (subtotal + shipping)
         const newTotalForCoupon = cart.totalPrice + fee;
         const couponsRes = await couponService.getValidCoupons(newTotalForCoupon);
         setValidCoupons(couponsRes || []);
@@ -78,11 +75,8 @@ const CheckoutPage = () => {
     }
   };
 
-  // 👈 REMOVED: handleDistrictChange() - No longer needed
-
-  // 👈 Fixed: Async chain load wards after pre-fill (bỏ districts)
   const handleAddressSelect = async (selected) => {
-    const addressId = selected ? selected : null;  // Primitive value from Select
+    const addressId = selected ? selected : null;
     setSelectedAddressId(addressId);
     setShowNewAddressForm(false);
     if (addressId) {
@@ -91,14 +85,13 @@ const CheckoutPage = () => {
         form.setFieldsValue({
           street: selectedAddress.street,
           provinceCode: selectedAddress.provinceCode,
-          wardCode: selectedAddress.wardCode,  // 👈 Direct wardCode (bỏ districtCode)
+          wardCode: selectedAddress.wardCode,
         });
-        // 👈 Chain async: Load wards directly, and set shipping
         await handleProvinceChange(selectedAddress.provinceCode);
         setShippingFee((selectedAddress.provinceCode >= 1 && selectedAddress.provinceCode <= 10) ? 20000 : 30000);
       }
     } else {
-      form.resetFields(['street', 'provinceCode', 'wardCode']);  // 👈 Bỏ districtCode
+      form.resetFields(['street', 'provinceCode', 'wardCode']);
       setWards([]);
       setShippingFee(0);
     }
@@ -108,35 +101,44 @@ const CheckoutPage = () => {
     setShowNewAddressForm(!showNewAddressForm);
     if (!showNewAddressForm) {
       setSelectedAddressId(null);
-      form.resetFields(['street', 'provinceCode', 'wardCode']);  // 👈 Bỏ districtCode
+      form.resetFields(['street', 'provinceCode', 'wardCode']);
       setWards([]);
       setShippingFee(0);
     }
   };
 
-  // 👈 UPDATED: Apply single coupon (replace if exists)
   const handleApplyCoupon = async (code) => {
     if (appliedCoupon && appliedCoupon.code === code) {
       message.warning('Mã này đã được áp dụng');
       return;
     }
+
     try {
       const totalForApply = cart.totalPrice + shippingFee;
       const discount = await couponService.applyCoupon(code, totalForApply);
-      // 👈 Replace: Reset discount first, then add new
-      if (appliedCoupon) {
-        setDiscountAmount(prev => prev - appliedCoupon.discount);
-      }
-      setAppliedCoupon({ code, discount });
-      setDiscountAmount(discount);  // Set new discount
-      form.setFieldsValue({ couponCode: '' });  // Clear input
-      message.success(`Đã áp dụng ${code}!`);
+
+      // Tìm thông tin đầy đủ của coupon để hiển thị CAP
+      const fullCoupon = validCoupons.find(c => c.code === code) || 
+                        (await couponService.getCouponByCode(code));
+
+      setAppliedCoupon({
+        code,
+        discount,
+        type: fullCoupon.type,
+        discountPercentage: fullCoupon.discountPercentage,
+        discountAmount: fullCoupon.discountAmount,
+        maxDiscountAmount: fullCoupon.maxDiscountAmount,
+        maxApplicableOrderValue: fullCoupon.maxApplicableOrderValue,
+      });
+
+      setDiscountAmount(discount);
+      form.setFieldsValue({ couponCode: '' });
+      message.success(`Đã áp dụng mã ${code} thành công!`);
     } catch (err) {
-      message.error(err.message || 'Mã giảm giá không hợp lệ');
+      message.error(err.message || 'Mã giảm giá không hợp lệ hoặc đã hết lượt sử dụng');
     }
   };
 
-  // 👈 UPDATED: Remove single coupon
   const handleRemoveCoupon = () => {
     if (appliedCoupon) {
       setAppliedCoupon(null);
@@ -145,53 +147,65 @@ const CheckoutPage = () => {
     }
   };
 
-  // 👈 NEW: View valid coupons modal
   const handleViewCoupons = () => {
     setShowCouponModal(true);
   };
 
-  // 👈 NEW: Select coupon from modal and apply
   const handleSelectCoupon = (coupon) => {
     form.setFieldsValue({ couponCode: coupon.code });
     setShowCouponModal(false);
-    handleApplyCoupon(coupon.code);  // Apply single
+    handleApplyCoupon(coupon.code);
   };
 
   const handleSubmit = async (values) => {
-    if (cart.items.length === 0) {
-      message.error('Giỏ hàng trống, vui lòng thêm sản phẩm trước khi đặt hàng');
-      return;
-    }
-    setLoading(true);
-    try {
-      const payload = {
-        recipientName: values.recipientName,
-        phone: values.phone,
-        street: values.street,
-        provinceCode: values.provinceCode,
-        wardCode: values.wardCode,  // 👈 Direct wardCode (bỏ districtCode)
-        notes: values.notes,
-        paymentMethod: values.paymentMethod,
-        addressId: selectedAddressId,  // Long or null
-        couponCode: appliedCoupon ? appliedCoupon.code : null,  // 👈 Single
-      };
+  if (cart.items.length === 0) {
+    message.error('Giỏ hàng trống, vui lòng thêm sản phẩm trước khi đặt hàng');
+    return;
+  }
 
-      const res = await orderService.createOrderFromCart(payload);
-      const orderId = res.orderId;
+  setLoading(true);
+  try {
+    // XÂY DỰNG PAYLOAD THÔNG MINH
+    const payload = {
+      recipientName: values.recipientName,
+      phone: values.phone,
+      notes: values.notes || '',
+      paymentMethod: values.paymentMethod,
+      couponCode: appliedCoupon ? appliedCoupon.code : null,
+    };
 
-      if (payload.paymentMethod === 'COD') {
-        message.success('Đặt hàng COD thành công! Chờ giao hàng để thanh toán.');
-        navigate(`/order-confirmation/${orderId}`);
-      } else if (payload.paymentMethod === 'SEPAY') {
-        message.info('Đã tạo đơn hàng. Vui lòng thanh toán qua chuyển khoản.');
-        navigate(`/payment/${orderId}`);
-      }
-    } catch (err) {
-      message.error(err.message || 'Không thể tạo đơn hàng');
-    } finally {
-      setLoading(false);
+    // TRƯỜNG HỢP 1: DÙNG ĐỊA CHỈ CÓ SẴN → CHỈ GỬI addressId
+    if (selectedAddressId) {
+      payload.addressId = selectedAddressId;
+      // KHÔNG GỬI street, provinceCode, wardCode → backend sẽ bỏ qua validate 3 field này
+    } 
+    // TRƯỜNG HỢP 2: THÊM ĐỊA CHỈ MỚI → GỬI 3 FIELD BẮT BUỘC
+    else {
+      payload.street = values.street;
+      payload.provinceCode = values.provinceCode;
+      payload.wardCode = values.wardCode;
     }
-  };
+
+    console.log("Gửi order payload:", payload); // CHECK LOG NÀY TRONG F12 → PHẢI CHỈ CÓ addressId HOẶC 3 field kia
+
+    const res = await orderService.createOrderFromCart(payload);
+
+    const orderId = res.orderId || res.data?.orderId;
+
+    if (values.paymentMethod === 'COD') {
+      message.success('Đặt hàng COD thành công! Chờ giao hàng để thanh toán.');
+      navigate(`/order-confirmation/${orderId}`);
+    } else if (values.paymentMethod === 'SEPAY') {
+      message.info('Đã tạo đơn hàng. Vui lòng thanh toán qua chuyển khoản.');
+      navigate(`/payment/${orderId}`);
+    }
+  } catch (err) {
+    console.error("Lỗi đặt hàng:", err);
+    message.error(err?.message || 'Không thể tạo đơn hàng');
+  } finally {
+    setLoading(false);
+  }
+};
 
   const columns = [
     {
@@ -223,29 +237,73 @@ const CheckoutPage = () => {
     },
   ];
 
-  // 👈 NEW: Simple coupon list in modal
+  // Cột coupon modal với hiển thị đẹp hơn
   const couponColumns = [
-    { title: 'Mã', dataIndex: 'code', key: 'code' },
-    { title: 'Mô tả', dataIndex: 'description', key: 'description' },
+    { 
+      title: 'Mã', 
+      dataIndex: 'code', 
+      key: 'code',
+      render: (code) => <Tag color="volcano" style={{ fontWeight: 'bold' }}>{code}</Tag>
+    },
+    { 
+      title: 'Mô tả', 
+      dataIndex: 'description', 
+      key: 'description',
+      ellipsis: true,
+    },
     {
       title: 'Giảm giá',
       key: 'discount',
-      render: (_, record) =>
-        record.type === 'FIXED'
-          ? `${record.discountAmount?.toLocaleString()}₫`
-          : `${record.discountPercentage}%`,
+      width: 220,
+      render: (_, record) => {
+        if (record.type === 'FIXED') {
+          return (
+            <div>
+              <Tag color="green" style={{ fontSize: '14px', padding: '4px 8px' }}>
+                Giảm {record.discountAmount?.toLocaleString()}₫
+              </Tag>
+            </div>
+          );
+        }
+
+        // PERCENTAGE + có CAP
+        return (
+          <div>
+            <Tag color="red" style={{ fontSize: '14px', padding: '4px 8px' }}>
+              Giảm {record.discountPercentage}%
+            </Tag>
+            {record.maxDiscountAmount && (
+              <div style={{ marginTop: 4 }}>
+                <Tag color="orange">
+                  Tối đa {record.maxDiscountAmount.toLocaleString()}₫
+                </Tag>
+              </div>
+            )}
+            {record.maxApplicableOrderValue && (
+              <div style={{ marginTop: 4, fontSize: '12px', color: '#666' }}>
+                Chỉ áp dụng cho đơn ≤ {record.maxApplicableOrderValue.toLocaleString()}₫
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
-      title: 'Tối thiểu',
+      title: 'Đơn tối thiểu',
       dataIndex: 'minOrderValue',
-      render: (v) => `${v?.toLocaleString()}₫`,
+      render: (v) => <Text type="secondary">{v?.toLocaleString()}₫</Text>,
     },
     {
       title: 'Hành động',
       key: 'action',
       render: (_, record) => (
-        <Button size="small" onClick={() => handleSelectCoupon(record)}>
-          Áp dụng
+        <Button 
+          type="primary" 
+          size="small" 
+          onClick={() => handleSelectCoupon(record)}
+          disabled={appliedCoupon?.code === record.code}
+        >
+          {appliedCoupon?.code === record.code ? 'Đã áp dụng' : 'Áp dụng'}
         </Button>
       ),
     },
@@ -507,7 +565,6 @@ const CheckoutPage = () => {
                   />
                   <Divider style={{ margin: '16px 0' }} />
 
-                  {/* 👈 FIXED: Wrap coupon input in Form.Item */}
                   <div style={{ marginBottom: 16 }}>
                     <Text strong>Mã giảm giá <TagOutlined style={{ marginLeft: 4 }} /></Text>
                     <Form.Item name="couponCode" style={{ marginBottom: 8 }}>
@@ -521,7 +578,7 @@ const CheckoutPage = () => {
                       <Button 
                         type="primary" 
                         onClick={() => {
-                          const code = form.getFieldValue('couponCode');  // 👈 Now works
+                          const code = form.getFieldValue('couponCode');
                           if (code) {
                             handleApplyCoupon(code);
                           } else {
@@ -542,22 +599,50 @@ const CheckoutPage = () => {
                       </Button>
                     </div>
 
-                    {/* 👈 UPDATED: Single coupon tag */}
+                    {/* Hiển thị coupon đã áp dụng với thông tin đầy đủ */}
                     {appliedCoupon && (
-                      <div style={{ marginTop: 8 }}>
-                        <Tag 
-                          closable 
-                          onClose={handleRemoveCoupon}
-                          color="green"
-                          style={{ marginRight: 4 }}
-                        >
-                          {appliedCoupon.code}: -{appliedCoupon.discount?.toLocaleString()} đ
-                        </Tag>
+                      <div style={{ marginTop: 12, padding: '12px', backgroundColor: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: '8px' }}>
+                        <Space direction="vertical" style={{ width: '100%' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Space>
+                              <Tag color="green" icon={<TagOutlined />}>
+                                ĐÃ ÁP DỤNG
+                              </Tag>
+                              <Text strong style={{ fontSize: '16px', color: '#52c41a' }}>
+                                {appliedCoupon.code}
+                              </Text>
+                            </Space>
+                            <Button size="small" danger onClick={handleRemoveCoupon}>
+                              Bỏ
+                            </Button>
+                          </div>
+
+                          {/* Hiển thị chi tiết giảm giá */}
+                          {appliedCoupon.type === 'FIXED' ? (
+                            <Text strong style={{ color: '#52c41a', fontSize: '18px' }}>
+                              -{appliedCoupon.discount?.toLocaleString()}₫
+                            </Text>
+                          ) : (
+                            <div>
+                              <Text strong style={{ color: '#52c41a', fontSize: '18px' }}>
+                                -{appliedCoupon.discount?.toLocaleString()}₫
+                              </Text>
+                              <div style={{ fontSize: '13px', color: '#666', marginTop: 4 }}>
+                                Giảm {appliedCoupon.discountPercentage}% 
+                                {appliedCoupon.maxDiscountAmount && 
+                                  ` • Tối đa ${appliedCoupon.maxDiscountAmount.toLocaleString()}₫`
+                                }
+                                {appliedCoupon.maxApplicableOrderValue && 
+                                  ` • Chỉ áp dụng cho đơn ≤ ${appliedCoupon.maxApplicableOrderValue.toLocaleString()}₫`
+                                }
+                              </div>
+                            </div>
+                          )}
+                        </Space>
                       </div>
                     )}
                   </div>
 
-                  {/* 👈 UPDATED: Clear breakdown totals */}
                   <div style={{ textAlign: 'right' }}>
                     <div style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
                       <Text>Tạm tính (items):</Text>
@@ -586,7 +671,6 @@ const CheckoutPage = () => {
           </Col>
         </Row>
 
-        {/* 👈 NEW: Modal for valid coupons */}
         <Modal
           title="Mã giảm giá có thể áp dụng"
           open={showCouponModal}

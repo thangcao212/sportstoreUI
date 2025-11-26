@@ -1,906 +1,1110 @@
-import React, { useEffect, useState, memo } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Carousel,
-  Card,
   Row,
   Col,
-  Typography,
-  Spin,
-  message,
   Button,
-  Badge,
-  Empty,
-  Image,
-  Modal,
-  Space,
-  Form,
-  Input,
+  Card,
+  Spin,
+  Typography,
+  message,
+  Tag,
 } from "antd";
 import {
-  EyeOutlined,
-  HeartOutlined,
-  ShoppingCartOutlined,
   FireFilled,
+  ShoppingCartOutlined,
+  HeartOutlined,
+  HeartFilled,
   RightOutlined,
-  MailOutlined,
   LeftOutlined,
+  ClockCircleOutlined,
+  StarFilled,
 } from "@ant-design/icons";
-import Slider from "react-slick";
-import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import api from "../api/axiosConfig";
 import productService from "../api/productService";
-import categoryService from "../api/categoryService";
+import wishlistService from "../api/wishlistService";
 
-const { Title, Text, Paragraph } = Typography;
-
-const categoryIcons = {
-  "bóng đá": "⚽",
-  "bóng rổ": "🏀",
-  "bóng bàn": "🏓",
-  "cầu lông": "🏸",
-  "quần vợt": "🎾",
-  "giày": "👟",
-  "phụ kiện": "🎒",
-};
-
-// Hardcode featured categories for cooler look
-const featuredCategories = [
-  { key: 1, name: "Bóng Đá", desc: "Khám phá ngay", icon: "⚽" },
-  { key: 2, name: "Bóng Rổ", desc: "Khám phá ngay", icon: "🏀" },
-  { key: 3, name: "Bóng Bàn", desc: "Khám phá ngay", icon: "🏓" },
-  { key: 4, name: "Cầu Lông", desc: "Khám phá ngay", icon: "🏸" },
-  { key: 5, name: "Quần Vợt", desc: "Khám phá ngay", icon: "🎾" },
-];
-
-// Memoized ProductCard để optimize - Nâng cấp với animation mượt hơn
-const ProductCard = memo(({ product, onQuickView, navigate }) => (
-  <motion.div
-    whileHover={{ y: -12, scale: 1.03, rotate: 0.5 }}
-    whileTap={{ scale: 0.98 }}
-    transition={{ type: "spring", stiffness: 400, damping: 17 }}
-    className="product-card"
-  >
-    <Card
-      hoverable
-      onClick={() => navigate(`/products/${product.id}`)}
-      cover={
-        <div className="product-image-wrapper">
-          <motion.img
-            src={product.images?.[0]?.imageUrl || "https://via.placeholder.com/300x200?text=No+Image"}
-            alt={product.name}
-            loading="lazy"
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            transition={{ duration: 0.6 }}
-            style={{
-              height: 220,
-              objectFit: "cover",
-              borderRadius: "12px 12px 0 0",
-              width: "100%",
-              transition: "filter 0.3s ease",
-            }}
-            whileHover={{ filter: "brightness(1.1) saturate(1.2)" }}
-          />
-          <Badge
-            count={<FireFilled style={{ color: "#fff", fontSize: "16px" }} />}
-            className="hot-badge"
-            style={{
-              position: "absolute",
-              top: 8,
-              right: 8,
-              background: "linear-gradient(45deg, #ff6b6b, #ee5a52)",
-              borderRadius: "50%",
-              boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
-              transform: "scale(1)",
-              transition: "transform 0.3s ease",
-            }}
-          />
-          <motion.div 
-            className="quick-actions"
-            initial={{ opacity: 0, y: 10 }}
-            whileHover={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <motion.Button
-              type="link"
-              icon={<EyeOutlined />}
-              size="small"
-              onClick={(e) => {
-                e.stopPropagation();
-                onQuickView(product);
-              }}
-              whileHover={{ scale: 1.1 }}
-              style={{ 
-                background: "rgba(255,255,255,0.95)", 
-                borderRadius: "50%", 
-                boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                marginRight: 8 
-              }}
-            />
-            <motion.Button
-              type="link"
-              icon={<HeartOutlined />}
-              size="small"
-              whileHover={{ scale: 1.1 }}
-              style={{ 
-                background: "rgba(255,255,255,0.95)", 
-                borderRadius: "50%", 
-                boxShadow: "0 4px 12px rgba(0,0,0,0.15)" 
-              }}
-            />
-          </motion.div>
-        </div>
-      }
-      style={{
-        borderRadius: "12px",
-        boxShadow: "0 8px 24px rgba(0,0,0,0.08)",
-        border: "none",
-        background: "linear-gradient(145deg, #ffffff, #f8f9fa)",
-        overflow: "hidden",
-        transition: "box-shadow 0.3s ease",
-      }}
-      bodyStyle={{ padding: "16px", background: "linear-gradient(145deg, #ffffff, #f8f9fa)" }}
-    >
-      <Card.Meta
-        title={
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-            <Space direction="vertical" style={{ width: "100%" }}>
-              <Text strong style={{ fontSize: "14px", margin: 0, lineHeight: 1.3 }}>
-                {product.name}
-              </Text>
-              <Text style={{ color: "#d32f2f", fontSize: "18px", fontWeight: "bold" }}>
-                {product.price?.toLocaleString()} đ
-              </Text>
-            </Space>
-          </motion.div>
-        }
-        description={
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-            {/* 👈 REMOVED: Rate component */}
-          </motion.div>
-        }
-      />
-    </Card>
-  </motion.div>
-));
-
-ProductCard.displayName = "ProductCard";
+const { Title, Text } = Typography;
 
 const HomePage = () => {
-  const [products, setProducts] = useState([]);
-  const [featured, setFeatured] = useState([]); // 👈 Renamed from 'featured' to 'topSelling' for clarity, but keep name for UI
-  const [loading, setLoading] = useState(false);
-  const [quickView, setQuickView] = useState(null);
-  const [email, setEmail] = useState("");
-  const [form] = Form.useForm();
   const navigate = useNavigate();
 
+  // ================== STATE ==================
+  const [bannerSlides, setBannerSlides] = useState([]);
+  const [bannerLoading, setBannerLoading] = useState(true);
+  const [rootCategories, setRootCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [bestSellers, setBestSellers] = useState([]);
+  const [bestSellersLoading, setBestSellersLoading] = useState(true);
+  const [newProducts, setNewProducts] = useState([]);
+  const [newProductsLoading, setNewProductsLoading] = useState(true);
+  const [wishlistProductIds, setWishlistProductIds] = useState(new Set());
+
+  // ================== FETCH WISHLIST ==================
   useEffect(() => {
-    fetchProducts();
-    fetchTopSellingProducts(); // 👈 NEW: Separate fetch for top-selling
+    const fetchWishlistIds = async () => {
+      try {
+        const res = await wishlistService.getMyWishlist();
+        // Dựa vào API response structure của bạn
+        const items = res?.data?.items || res?.items || [];
+        const ids = new Set(items.map(item => item.productId));
+        setWishlistProductIds(ids);
+      } catch (err) {
+        console.log("Chưa đăng nhập hoặc lỗi wishlist:", err);
+      }
+    };
+    fetchWishlistIds();
   }, []);
 
-  const fetchProducts = async () => {
-    setLoading(true);
+  // ================== WISHLIST HANDLER ==================
+  const toggleWishlist = async (productId) => {
     try {
-      const res = await productService.getAllProducts();
-      const data = res.data || res || [];
-      setProducts(data);
-    } catch (err) {
-      message.error("Không thể tải sản phẩm");
-      console.error(err);
-    } finally {
-      setLoading(false);
+      if (wishlistProductIds.has(productId)) {
+        // Xóa khỏi wishlist
+        await wishlistService.removeFromWishlist(productId);
+        setWishlistProductIds(prev => {
+          const next = new Set(prev);
+          next.delete(productId);
+          return next;
+        });
+        message.success("Đã xóa khỏi danh sách yêu thích");
+      } else {
+        // Thêm vào wishlist
+        await wishlistService.addToWishlist(productId);
+        setWishlistProductIds(prev => new Set(prev).add(productId));
+        message.success("Đã thêm vào danh sách yêu thích");
+      }
+    } catch (error) {
+      const msg = error?.response?.data?.message || "Vui lòng đăng nhập để sử dụng";
+      if (msg.includes("đăng nhập") || error.response?.status === 401) {
+        message.warning("Vui lòng đăng nhập để thêm yêu thích");
+        navigate("/login");
+      } else {
+        message.error(msg);
+      }
     }
   };
 
-  // 👈 NEW: Fetch top-selling products from the past month (limit 8 for slider)
-  const fetchTopSellingProducts = async () => {
-    try {
-      // Assuming productService has a new method: getTopSellingProducts(limit, pastMonth=true)
-      // If not, implement in productService: async getTopSellingProducts(limit = 8, pastMonth = true) { return api.get('/api/products/top-selling', { params: { limit, pastMonth } }); }
-      const res = await productService.getTopSellingProducts(8, true); // Fetch 8 best-sellers from past month
-      const data = res.data || res || [];
-      setFeatured(data); // Use top-selling as "Gợi Ý Cho Bạn"
-    } catch (err) {
-      console.error("Không thể tải sản phẩm bán chạy:", err);
-      // Fallback: Use first 8 from all products
-      setFeatured(products.slice(0, 8));
-    }
+  // ================== FETCH BANNERS ==================
+  useEffect(() => {
+    const fetchBanners = async () => {
+      try {
+        setBannerLoading(true);
+        const res = await api.get("/api/banners");
+        const banners = res.data.data || res.data.content || res.data || [];
+        const active = banners
+          .filter((b) => b.active)
+          .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
+        setBannerSlides(active);
+      } catch (err) {
+        message.error("Không tải được banner");
+      } finally {
+        setBannerLoading(false);
+      }
+    };
+    fetchBanners();
+  }, []);
+
+  // ================== FETCH ROOT CATEGORIES ==================
+  useEffect(() => {
+    const fetchRootCategories = async () => {
+      try {
+        setCategoriesLoading(true);
+        const res = await api.get("/api/categories/roots");
+        const roots = (res.data.data || res.data || []).sort(
+          (a, b) => (b.productCount || 0) - (a.productCount || 0)
+        );
+        setRootCategories(roots);
+      } catch (err) {
+        message.error("Không tải được danh mục");
+      } finally {
+        setCategoriesLoading(false);
+      }
+    };
+    fetchRootCategories();
+  }, []);
+
+  // ================== FETCH SẢN PHẨM BÁN CHẠY ==================
+  useEffect(() => {
+    const fetchBestSellers = async () => {
+      try {
+        setBestSellersLoading(true);
+        const res = await api.get("/api/orders/best-sellers", { params: { limit: 12 } });
+        const raw = res.data.data || res.data || [];
+        const mapped = raw.map((p) => ({
+          id: p.id,
+          name: p.name || "Sản phẩm",
+          price: Number(p.price) || 0,
+          originalPrice: Number(p.price) || 0,
+          image: p.imageUrl || p.images?.[0]?.imageUrl || "https://via.placeholder.com/300x300.png?text=No+Image",
+          brand: p.brandName || "Không rõ",
+          rating: Number(p.averageRating) || 0,
+          reviews: p.reviewCount || 0,
+        }));
+        setBestSellers(mapped);
+      } catch (err) {
+        message.error("Không tải được sản phẩm bán chạy");
+      } finally {
+        setBestSellersLoading(false);
+      }
+    };
+    fetchBestSellers();
+  }, []);
+
+  // ================== FETCH SẢN PHẨM MỚI ==================
+  useEffect(() => {
+    const fetchNewProducts = async () => {
+      try {
+        setNewProductsLoading(true);
+        const res = await productService.getAllProducts();
+        let rawProducts = res.data || res || [];
+
+        rawProducts = rawProducts.sort((a, b) => {
+          if (b.createdAt && a.createdAt) {
+            return new Date(b.createdAt) - new Date(a.createdAt);
+          }
+          return b.id - a.id;
+        });
+
+        const mapped = rawProducts.map((p) => {
+          const firstImage =
+            p.images && p.images.length > 0
+              ? p.images[0].imageUrl
+              : "https://via.placeholder.com/300x300.png?text=No+Image";
+
+          return {
+            id: p.id,
+            name: p.name || "Sản phẩm mới",
+            price: Number(p.price) || 0,
+            image: firstImage,
+            brand: p.brandName || p.categoryName || "Không rõ",
+            rating: Number(p.averageRating) || 0,
+            reviews: p.reviewCount || 0,
+          };
+        });
+        setNewProducts(mapped);
+      } catch (err) {
+        console.error(err);
+        message.error("Không tải được sản phẩm mới");
+      } finally {
+        setNewProductsLoading(false);
+      }
+    };
+    fetchNewProducts();
+  }, []);
+
+  // ================== CATEGORY CARD COMPONENT ==================
+  const CategoryCard = ({ category }) => (
+    <Card
+      className="category-card"
+      hoverable
+      cover={
+        <div className="category-image-container">
+          <img
+            alt={category.name}
+            src={category.imageUrl || "https://via.placeholder.com/400x220.png?text=Category"}
+            className="category-image"
+          />
+          <div className="category-overlay">
+            <Text className="overlay-text">Khám phá ngay</Text>
+          </div>
+        </div>
+      }
+      onClick={() => navigate(`/products?category=${category.id}`)}
+      bodyStyle={{ textAlign: "center", padding: "20px 16px" }}
+    >
+      <Title level={4} className="category-title">
+        {category.name}
+      </Title>
+      <Text type="secondary" className="category-count">
+        {category.productCount || 0} sản phẩm
+      </Text>
+      <Button type="primary" className="category-button" icon={<RightOutlined />}>
+        Khám phá
+      </Button>
+    </Card>
+  );
+
+  // ================== PRODUCT CARD COMPONENT ==================
+  const ProductCard = ({ product, isNew = false }) => {
+    const [hovered, setHovered] = useState(false);
+    const isInWishlist = wishlistProductIds.has(product.id);
+
+    const handleCardClick = () => {
+      navigate(`/products/${product.id}`);
+    };
+
+    const handleWishlistClick = (e) => {
+      e.stopPropagation(); // QUAN TRỌNG: ngăn không cho click lan ra card
+      toggleWishlist(product.id);
+    };
+
+    const handleDetailClick = (e) => {
+      e.stopPropagation(); // QUAN TRỌNG: ngăn không cho click lan ra card
+      navigate(`/products/${product.id}`);
+    };
+
+    return (
+      <Card
+        className={`product-card ${hovered ? 'product-card-hovered' : ''}`}
+        hoverable
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => setHovered(false)}
+        onClick={handleCardClick}
+        bodyStyle={{ padding: 0 }}
+      >
+        <div className="product-image-container">
+          {isNew && (
+            <div className="new-tag">
+              <ClockCircleOutlined className="new-tag-icon" /> MỚI
+            </div>
+          )}
+          <img
+            src={product.image}
+            alt={product.name}
+            className="product-image"
+          />
+          <div className={`product-hover-overlay ${hovered ? 'overlay-visible' : ''}`}>
+            <div className="product-actions">
+              <Button 
+                type="primary" 
+                size="large" 
+                icon={<RightOutlined />}
+                className="action-button"
+                onClick={handleDetailClick}
+              >
+                Xem chi tiết
+              </Button>
+              <Button
+                size="large"
+                shape="circle"
+                icon={isInWishlist ? <HeartFilled /> : <HeartOutlined />}
+                className={`wishlist-button ${isInWishlist ? 'wishlist-active' : ''}`}
+                onClick={handleWishlistClick}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="product-info">
+          <Text className="product-brand">{product.brand}</Text>
+          <Title level={5} className="product-name">
+            {product.name}
+          </Title>
+          <div className="product-footer">
+            <div className="price-section">
+              <Text strong className="product-price">
+                {product.price.toLocaleString("vi-VN")} ₫
+              </Text>
+            </div>
+            {product.rating > 0 && (
+              <div className="rating-section">
+                <StarFilled className="star-icon" />
+                <Text className="rating-text">
+                  {product.rating.toFixed(1)}
+                </Text>
+                <Text className="review-count">
+                  ({product.reviews})
+                </Text>
+              </div>
+            )}
+          </div>
+        </div>
+      </Card>
+    );
   };
 
-  // Slider settings chung - Nâng cấp cho mượt mà hơn, chỉ 5 dots
-  const sliderSettings = {
-    arrows: true,
-    autoplay: true,
-    autoplaySpeed: 4000,
-    pauseOnHover: true,
+  // ================== CAROUSEL SETTINGS ==================
+  const carouselSettings = {
     dots: true,
     infinite: true,
-    speed: 800,
-    slidesToShow: 5, // Default 5 products per view for cooler look
-    slidesToScroll: 1,
-    easing: "ease-in-out",
-    adaptiveHeight: true,
-    prevArrow: (
-      <motion.div
-        className="slick-prev"
-        whileHover={{ scale: 1.1, background: "rgba(0,0,0,0.7)" }}
-        whileTap={{ scale: 0.95 }}
-        style={{ 
-          background: "rgba(0,0,0,0.5)", 
-          borderRadius: "50%", 
-          width: 48, 
-          height: 48, 
-          zIndex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
-          cursor: "pointer"
-        }}
-      >
-        <LeftOutlined style={{ color: "white", fontSize: 18 }} />
-      </motion.div>
-    ),
-    nextArrow: (
-      <motion.div
-        className="slick-next"
-        whileHover={{ scale: 1.1, background: "rgba(0,0,0,0.7)" }}
-        whileTap={{ scale: 0.95 }}
-        style={{ 
-          background: "rgba(0,0,0,0.5)", 
-          borderRadius: "50%", 
-          width: 48, 
-          height: 48, 
-          zIndex: 1,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.2)",
-          cursor: "pointer"
-        }}
-      >
-        <RightOutlined style={{ color: "white", fontSize: 18 }} />
-      </motion.div>
-    ),
+    speed: 700,
+    slidesToShow: 5,
+    slidesToScroll: 5,
+    autoplay: true,
+    autoplaySpeed: 4500,
+    pauseOnHover: true,
+    arrows: true,
+    nextArrow: <Button className="carousel-arrow next-arrow" shape="circle" icon={<RightOutlined />} />,
+    prevArrow: <Button className="carousel-arrow prev-arrow" shape="circle" icon={<LeftOutlined />} />,
     responsive: [
-      { breakpoint: 1400, settings: { slidesToShow: 5 } },
-      { breakpoint: 1200, settings: { slidesToShow: 4 } },
-      { breakpoint: 992, settings: { slidesToShow: 3, arrows: false } },
-      { breakpoint: 768, settings: { slidesToShow: 2, arrows: false, dots: true } },
-      { breakpoint: 576, settings: { slidesToShow: 1, arrows: false, dots: true } },
+      { breakpoint: 1600, settings: { slidesToShow: 4, slidesToScroll: 4 } },
+      { breakpoint: 1200, settings: { slidesToShow: 3, slidesToScroll: 3 } },
+      { breakpoint: 992, settings: { slidesToShow: 3, slidesToScroll: 3 } },
+      { breakpoint: 768, settings: { slidesToShow: 2, slidesToScroll: 2 } },
+      { breakpoint: 576, settings: { slidesToShow: 1, slidesToScroll: 1 } },
     ],
   };
 
-  const onNewsletterFinish = (values) => {
-    if (!values.email || !/\S+@\S+\.\S+/.test(values.email)) {
-      message.error("Email không hợp lệ!");
-      return;
-    }
-    message.success("Đăng ký thành công! Chúng tôi sẽ gửi ưu đãi sớm.");
-    setEmail("");
-    form.resetFields();
-  };
-
-  if (loading && products.length === 0)
-    return (
-      <div className="flex-center" style={{ height: "60vh" }}>
-        <Spin size="large" tip="Đang tải..." />
-      </div>
-    );
-
+  // ================== RENDER ==================
   return (
-    <div className="homepage" style={{ background: "linear-gradient(to bottom, #f0f8ff, #ffffff)", minHeight: "100vh" }}>
-      {/* 🌟 Carousel - Nâng cấp với images cooler */}
-      <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8 }}
-      >
-        <Carousel autoplay style={{ height: "40vh" }}>
-          {[
-            {
-              img: "https://images.unsplash.com/photo-1558618047-3c8c76ca7e97?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80",
-              title: "Bùng nổ cùng thể thao!",
-              sub: "Khám phá bộ sưu tập mới nhất mùa hè 2025",
-            },
-            {
-              img: "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80",
-              title: "Giày & Trang phục thể thao",
-              sub: "Tăng tốc cùng phong cách của bạn",
-            },
-            {
-              img: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=2070&q=80",
-              title: "Năng lượng trong từng chuyển động",
-              sub: "Ưu đãi lên đến 30% cho khách hàng mới",
-            },
-          ].map((slide, i) => (
-            <div key={i}>
-              <div
-                style={{
-                  height: "40vh",
-                  backgroundImage: `linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url(${slide.img})`,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                  position: "relative",
-                  borderRadius: "0 0 16px 16px",
-                }}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: "center",
-                    alignItems: "center",
-                    textAlign: "center",
-                    padding: "0 20px",
-                  }}
-                >
-                  <motion.div
-                    initial={{ scale: 0.9, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    transition={{ delay: i * 0.2 }}
-                  >
-                    <Title level={2} style={{ color: "white", textShadow: "0 2px 4px rgba(0,0,0,0.5)" }}>
-                      {slide.title}
-                    </Title>
-                    <Paragraph style={{ color: "#f0f0f0", fontSize: "16px" }}>{slide.sub}</Paragraph>
-                    <Button
-                      type="primary"
-                      size="large"
-                      onClick={() => navigate("/products")}
-                      style={{ background: "linear-gradient(45deg, #1677ff, #40a9ff)", border: "none" }}
+    <div className="homepage">
+      {/* ================== HERO BANNER ================== */}
+      <section className="hero-section">
+        {bannerLoading ? (
+          <div className="banner-loading">
+            <Spin size="large" />
+          </div>
+        ) : bannerSlides.length === 0 ? (
+          <div className="default-banner">
+            <div className="banner-content">
+              <Title level={1} className="banner-title">SPORTSHOP</Title>
+              <Text className="banner-subtitle">Chào mừng bạn đến với cửa hàng thể thao!</Text>
+              <Button type="primary" size="large" className="banner-button" onClick={() => navigate("/products")}>
+                Mua sắm ngay
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Carousel autoplay effect="fade" className="hero-carousel">
+            {bannerSlides.map((slide) => (
+              <div key={slide.id} className="banner-slide">
+                <div 
+                  className="banner-image"
+                  style={{ backgroundImage: `url(${slide.imageUrl})` }}
+                />
+                <div className="banner-overlay">
+                  <div className="banner-text-content">
+                    {slide.title && <Title level={1} className="banner-title">{slide.title}</Title>}
+                    {slide.subtitle && <Title level={3} className="banner-subtitle">{slide.subtitle}</Title>}
+                    <Button 
+                      type="primary" 
+                      size="large" 
+                      className="banner-button"
+                      onClick={() => navigate(slide.linkUrl || "/products")}
                     >
-                      Khám phá ngay <RightOutlined />
+                      {slide.buttonText || "Mua ngay"}
                     </Button>
-                  </motion.div>
+                  </div>
                 </div>
               </div>
+            ))}
+          </Carousel>
+        )}
+      </section>
+
+      {/* ================== DANH MỤC NỔI BẬT ================== */}
+      <section className="categories-section">
+        <div className="section-container">
+          <div className="section-header">
+            <Title level={2} className="section-title">Danh Mục Nổi Bật</Title>
+            <Text className="section-subtitle">Khám phá các môn thể thao yêu thích của bạn</Text>
+          </div>
+          {categoriesLoading ? (
+            <div className="loading-container">
+              <Spin size="large" />
             </div>
-          ))}
-        </Carousel>
-      </motion.section>
+          ) : (
+            <Row gutter={[24, 32]} className="categories-grid">
+              {rootCategories.map((cat) => (
+                <Col xs={12} sm={12} md={8} lg={6} key={cat.id}>
+                  <CategoryCard category={cat} />
+                </Col>
+              ))}
+            </Row>
+          )}
+        </div>
+      </section>
 
-      {/* 🏷️ Categories - Chỉ 5 categories nổi bật, cooler design */}
-      <motion.section
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true, amount: 0.3 }}
-        style={{ padding: "60px 40px" }}
-        variants={{
-          hidden: { opacity: 0 },
-          visible: {
-            opacity: 1,
-            transition: {
-              staggerChildren: 0.1,
-            },
-          },
-        }}
-      >
-        <Title level={2} style={{ textAlign: "center", marginBottom: 40, color: "#1677ff" }}>
-          Danh Mục Nổi Bật
-        </Title>
-        <Row gutter={[24, 24]} justify="center">
-          {featuredCategories.map((cat, i) => (
-            <Col key={cat.key} xs={12} sm={8} md={6} lg={4}>
-              <motion.div
-                variants={{
-                  hidden: { y: 20, opacity: 0 },
-                  visible: { y: 0, opacity: 1 },
-                }}
-                whileHover={{ y: -10, scale: 1.05 }}
-                transition={{ type: "spring", stiffness: 400 }}
-              >
-                <Card
-                  hoverable
-                  style={{
-                    textAlign: "center",
-                    borderRadius: "20px",
-                    border: "1px solid #e6f7ff",
-                    background: "linear-gradient(145deg, #ffffff, #f0f8ff)",
-                    boxShadow: "0 12px 32px rgba(0,0,0,0.1)",
-                    transition: "all 0.3s ease",
-                  }}
-                  onClick={() => navigate(`/products?category=${cat.key}`)}
-                  bodyStyle={{ padding: "24px 16px" }}
-                >
-                  <div style={{ fontSize: "4rem", marginBottom: 16, filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.1))" }}>
-                    {cat.icon}
+      {/* ================== SẢN PHẨM MỚI ================== */}
+      <section className="new-products-section">
+        <div className="section-container">
+          <div className="section-header">
+            <Title level={2} className="section-title">
+              <ClockCircleOutlined className="section-icon new-icon" />
+              Sản Phẩm Mới
+            </Title>
+            <Text className="section-subtitle">Cập nhật liên tục những món đồ mới nhất</Text>
+          </div>
+
+          {newProductsLoading ? (
+            <div className="loading-container">
+              <Spin size="large" tip="Đang tải sản phẩm mới..." />
+            </div>
+          ) : newProducts.length === 0 ? (
+            <div className="empty-state">
+              <Text className="empty-text">Chưa có sản phẩm mới</Text>
+            </div>
+          ) : (
+            <div className="products-carousel">
+              <Carousel {...carouselSettings}>
+                {newProducts.map((product) => (
+                  <div key={product.id}>
+                    <ProductCard product={product} isNew={true} />
                   </div>
-                  <Title level={4} style={{ margin: "0 0 8px", color: "#1677ff" }}>{cat.name}</Title>
-                  <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: "14px" }}>
-                    {cat.desc}
-                  </Paragraph>
-                </Card>
-              </motion.div>
-            </Col>
-          ))}
-        </Row>
-      </motion.section>
+                ))}
+              </Carousel>
+            </div>
+          )}
+        </div>
+      </section>
 
-      {/* 🔥 Featured Products - Slider Gợi Ý, cooler - Now using top-selling */}
-      <motion.section
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        transition={{ duration: 0.6 }}
-        style={{ padding: "60px 40px", background: "linear-gradient(to bottom, #fafafa, #f5f5f5)" }}
-      >
-        <Row justify="space-between" align="middle" style={{ marginBottom: 24 }}>
-          <Title level={2} style={{ color: "#d32f2f" }}>Gợi Ý Cho Bạn</Title>
-          <Button type="link" onClick={() => navigate("/products")} style={{ color: "#1677ff" }}>
-            Xem tất cả <RightOutlined />
-          </Button>
-        </Row>
-        <AnimatePresence>
-          {featured.length > 0 ? (
-            <Slider {...sliderSettings}>
-              {featured.map((p, idx) => (
-                <motion.div 
-                  key={p.id} 
-                  style={{ padding: "0 12px" }}
-                  initial={{ opacity: 0, x: 50 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -50 }}
-                  transition={{ duration: 0.5, delay: idx * 0.1 }}
-                >
-                  <ProductCard product={p} onQuickView={setQuickView} navigate={navigate} />
-                </motion.div>
-              ))}
-            </Slider>
+      {/* ================== SẢN PHẨM BÁN CHẠY ================== */}
+      <section className="best-sellers-section">
+        <div className="section-container">
+          <div className="section-header">
+            <Title level={2} className="section-title">
+              <FireFilled className="section-icon hot-icon" />
+              Bán Chạy Nhất
+            </Title>
+            <Text className="section-subtitle">Những sản phẩm được yêu thích nhất</Text>
+          </div>
+          {bestSellersLoading ? (
+            <div className="loading-container">
+              <Spin size="large" />
+            </div>
           ) : (
-            <Empty description="Chưa có gợi ý" />
-          )}
-        </AnimatePresence>
-
-        {/* 📦 All Products - Bỏ title, thành 1 đường scroll liên tục, slidesToShow:5 */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-          style={{ marginTop: "60px" }}
-        >
-          {products.length > 0 ? (
-            <Slider {...{ ...sliderSettings, autoplaySpeed: 3000, speed: 1200, infinite: true, slidesToShow: 5 }}>
-              {products.map((product, idx) => (
-                <motion.div 
-                  key={product.id} 
-                  style={{ padding: "0 12px" }}
-                  initial={{ opacity: 0, x: 50 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -50 }}
-                  transition={{ duration: 0.6, delay: idx * 0.05 }}
-                >
-                  <ProductCard product={product} onQuickView={setQuickView} navigate={navigate} />
-                </motion.div>
+            <Row gutter={[24, 32]} className="products-grid">
+              {bestSellers.map((p) => (
+                <Col xs={12} sm={12} md={8} lg={6} xl={4} key={p.id}>
+                  <ProductCard product={p} />
+                </Col>
               ))}
-            </Slider>
-          ) : !loading ? (
-            <Empty description="Chưa có sản phẩm" />
-          ) : (
-            <motion.div 
-              className="flex-center" 
-              style={{ height: "300px" }}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.5 }}
-            >
-              <Spin size="large" tip="Đang tải sản phẩm..." />
-            </motion.div>
+            </Row>
           )}
-        </motion.div>
-      </motion.section>
+        </div>
+      </section>
 
-      {/* 📨 Newsletter - Cooler gradient */}
-      <motion.section
-        initial={{ opacity: 0 }}
-        whileInView={{ opacity: 1 }}
-        transition={{ duration: 0.6 }}
-        style={{
-          padding: "60px 40px",
-          textAlign: "center",
-          background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-          color: "white",
-        }}
-      >
-        <Title level={3} style={{ color: "white", marginBottom: 16 }}>
-          Nhận Tin Khuyến Mãi
-        </Title>
-        <Paragraph style={{ color: "#f0f0f0", marginBottom: 24 }}>
-          Đăng ký để không bỏ lỡ những ưu đãi độc quyền và sản phẩm mới nhất.
-        </Paragraph>
-        <Form
-          form={form}
-          layout="inline"
-          onFinish={onNewsletterFinish}
-          style={{ justifyContent: "center", maxWidth: "500px", margin: "0 auto" }}
-        >
-          <Form.Item name="email" rules={[{ type: "email", message: "Email không hợp lệ!" }]}>
-            <Input
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              prefix={<MailOutlined style={{ color: "#fff" }} />}
-              placeholder="Nhập email của bạn"
-              style={{ width: 300, background: "rgba(255,255,255,0.1)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}
-            />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" style={{ background: "rgba(255,255,255,0.2)", borderColor: "rgba(255,255,255,0.3)", color: "white" }}>
-            Gửi <RightOutlined />
-          </Button>
-        </Form>
-      </motion.section>
-
-      {/* 👀 Quick View Modal - Giữ nguyên, removed rating */}
-      <Modal
-        title={
-          <Space>
-            <Text strong style={{ fontSize: "18px" }}>{quickView?.name}</Text>
-            {/* 👈 REMOVED: Rate component */}
-          </Space>
-        }
-        open={!!quickView}
-        onCancel={() => setQuickView(null)}
-        footer={[
-          <Button key="close" onClick={() => setQuickView(null)}>
-            Đóng
-          </Button>,
-          <Button
-            key="buy"
-            type="primary"
-            onClick={() => navigate(`/products/${quickView?.id}`)}
-            style={{ background: "#d32f2f" }}
-          >
-            Mua Ngay <ShoppingCartOutlined />
-          </Button>,
-        ]}
-        width={700}
-        style={{ top: 20 }}
-      >
-        <AnimatePresence>
-          {quickView && (
-            <motion.div
-              initial={{ opacity: 0, x: 20 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-            >
-              <Row gutter={24}>
-                <Col span={12}>
-                  <Image
-                    src={quickView.images?.[0]?.imageUrl || "https://via.placeholder.com/300"}
-                    alt={quickView.name}
-                    preview={false}
-                    style={{ borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
-                  />
-                </Col>
-                <Col span={12}>
-                  <Text strong style={{ fontSize: "24px", color: "#d32f2f", display: "block", marginBottom: 8 }}>
-                    {quickView.price?.toLocaleString()} đ
-                  </Text>
-                  <Paragraph style={{ color: "#666", lineHeight: 1.6 }}>
-                    {quickView.description || "Mô tả đang được cập nhật..."}
-                  </Paragraph>
-                  <Space style={{ marginTop: 16 }}>
-                    <Button icon={<HeartOutlined />} size="small">Yêu thích</Button>
-                    <Button icon={<ShoppingCartOutlined />} size="small" type="primary">Thêm giỏ</Button>
-                  </Space>
-                </Col>
-              </Row>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </Modal>
-
+      {/* ================== INLINE STYLES ================== */}
       <style jsx>{`
-        .flex-center { 
-          display: flex; 
-          justify-content: center; 
-          align-items: center; 
-          width: 100%; 
+        .homepage {
+          font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+          background: #ffffff;
         }
-        .product-image-wrapper { 
-          position: relative; 
-          overflow: hidden; 
-          height: 220px;
+
+        /* ================== HERO SECTION ================== */
+        .hero-section {
+          position: relative;
+          height: 70vh;
+          min-height: 500px;
+          overflow: hidden;
         }
-        .quick-actions { 
-          position: absolute; 
-          top: 12px; 
-          left: 12px; 
-          display: flex; 
-          z-index: 2; 
+
+        .banner-loading {
+          height: 100%;
+          background: linear-gradient(135deg, #001529 0%, #003366 100%);
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
-        .hot-badge .ant-badge-count { 
-          background: transparent !important; 
-          box-shadow: none;
+
+        .default-banner {
+          height: 100%;
+          background: linear-gradient(135deg, #001529 0%, #003366 100%);
+          color: #fff;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
         }
-        .slick-prev, .slick-next { 
-          position: absolute; 
-          top: 50%; 
-          transform: translateY(-50%); 
-          z-index: 10; 
+
+        .banner-content {
+          max-width: 600px;
+          padding: 0 24px;
         }
-        .slick-prev { left: -25px; }
-        .slick-next { right: -25px; }
-        .slick-dots {
-          bottom: -40px;
+
+        .banner-title {
+          color: #fff !important;
+          font-size: 4rem !important;
+          margin-bottom: 16px !important;
+          text-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
         }
-        .slick-dots li button:before {
-          font-size: 12px;
-          color: #d9d9d9;
-          opacity: 1;
+
+        .banner-subtitle {
+          font-size: 1.5rem;
+          margin-bottom: 32px;
+          display: block;
+          opacity: 0.9;
         }
-        .slick-dots li.slick-active button:before {
-          color: #1677ff;
+
+        .banner-button {
+          height: 48px;
+          padding: 0 32px;
+          font-size: 16px;
+          border-radius: 24px;
+          background: linear-gradient(135deg, #ff4d4f 0%, #ff7a45 100%);
+          border: none;
+          box-shadow: 0 8px 25px rgba(255, 77, 79, 0.3);
         }
-        .slick-dots li {
-          margin: 0 2px; /* Giảm spacing cho dots compact hơn */
+
+        .hero-carousel {
+          height: 100%;
         }
-        .slick-dots li button {
+
+        .hero-carousel :global(.slick-dots) {
+          bottom: 30px;
+        }
+
+        .hero-carousel :global(.slick-dots li button) {
           width: 12px;
           height: 12px;
+          border-radius: 50%;
+          background: rgba(255, 255, 255, 0.5);
         }
-        /* 👈 UPDATED: Dynamic dot limiting based on slidesToShow via media queries */
-        /* For 5 slides (default/large screens): Show only first 5 dots */
-        @media (min-width: 1400px) {
-          .slick-dots li:nth-child(n+6) { display: none; }
+
+        .hero-carousel :global(.slick-dots li.slick-active button) {
+          background: #fff;
+          width: 30px;
+          border-radius: 10px;
         }
-        /* For 4 slides */
-        @media (min-width: 1200px) and (max-width: 1399px) {
-          .slick-dots li:nth-child(n+5) { display: none; }
-        }
-        /* For 3 slides */
-        @media (min-width: 992px) and (max-width: 1199px) {
-          .slick-dots li:nth-child(n+4) { display: none; }
-        }
-        /* For 2 slides */
-        @media (min-width: 768px) and (max-width: 991px) {
-          .slick-dots li:nth-child(n+3) { display: none; }
-        }
-        /* For 1 slide */
-        @media (max-width: 767px) {
-          .slick-dots li:nth-child(n+2) { display: none; }
-        }
-        @media (max-width: 768px) { 
-          .slick-prev, .slick-next { display: none !important; }
-          .slick-dots { bottom: -30px; }
-        }
-        /* Smooth scroll cho toàn page */
-        .homepage {
-          scroll-behavior: smooth;
-        }
-        .homepage {
-          background: #f5f5f5;
-          font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        .container {
-          max-width: 1200px;
-          margin: 0 auto;
-          padding: 0 16px;
-        }
-        /* 👈 ENHANCED: Hero Banner - More premium gradients, shadows, and animations */
-        .hero-banner {
-          overflow: hidden;
-          border-radius: 0 0 24px 24px;
-          box-shadow: 0 20px 60px rgba(0,0,0,0.1);
-        }
+
         .banner-slide {
-          height: 500px;
           position: relative;
+          height: 70vh;
         }
-        .banner-overlay {
+
+        .banner-image {
           height: 100%;
           background-size: cover;
           background-position: center;
+          background-repeat: no-repeat;
+        }
+
+        .banner-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(90deg, rgba(0, 0, 0, 0.7) 0%, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
           display: flex;
           align-items: center;
-          justify-content: center;
-          position: relative;
         }
-        .banner-overlay::before {
-          content: '';
-          position: absolute;
-          top: 0;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          background: linear-gradient(135deg, rgba(0, 0, 0, 0.4), rgba(22, 119, 255, 0.2));
-          z-index: 1;
+
+        .banner-text-content {
+          max-width: 1200px;
+          margin: 0 auto;
+          padding: 0 24px;
+          color: #fff;
         }
-        .banner-content {
-          z-index: 2;
-          text-align: center;
-          color: white;
-          max-width: 800px;
-          padding: 0 20px;
-        }
-        .banner-title {
-          font-size: 3rem !important;
-          font-weight: 700;
+
+        .banner-text-content .banner-title {
+          font-size: 3.5rem !important;
           margin-bottom: 16px !important;
-          text-shadow: 2px 2px 8px rgba(0,0,0,0.5);
-          background: linear-gradient(45deg, #fff, #f0f8ff);
+          text-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .banner-text-content .banner-subtitle {
+          font-size: 1.75rem !important;
+          color: #fff !important;
+          font-weight: 400;
+          margin-bottom: 32px !important;
+          opacity: 0.9;
+        }
+
+        /* ================== SECTION STYLES ================== */
+        .section-container {
+          max-width: 1400px;
+          margin: 0 auto;
+          padding: 0 24px;
+        }
+
+        .section-header {
+          text-align: center;
+          margin-bottom: 60px;
+        }
+
+        .section-title {
+          font-size: 2.5rem !important;
+          margin-bottom: 16px !important;
+          background: linear-gradient(135deg, #1890ff 0%, #722ed1 100%);
           -webkit-background-clip: text;
           -webkit-text-fill-color: transparent;
           background-clip: text;
-        }
-        .banner-desc {
-          font-size: 1.2rem !important;
-          margin-bottom: 32px !important;
-          opacity: 0.95;
-          text-shadow: 1px 1px 4px rgba(0,0,0,0.3);
-        }
-        .banner-cta {
-          background: linear-gradient(45deg, #1677ff, #40a9ff);
-          border: none;
-          padding: 16px 32px;
-          font-size: 1.1rem;
-          border-radius: 50px;
-          transition: all 0.3s ease;
-          box-shadow: 0 8px 20px rgba(22, 119, 255, 0.3);
-        }
-        .banner-cta:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 12px 25px rgba(22, 119, 255, 0.4);
-        }
-        /* Categories Section - Enhanced with glassmorphism effect */
-        .categories-section {
-          padding: 80px 0;
-          background: white;
-        }
-        .section-title {
-          text-align: center;
-          color: #1677ff !important;
-          font-weight: 700;
           position: relative;
+          display: inline-block;
         }
+
         .section-title::after {
           content: '';
-          display: block;
-          width: 60px;
+          position: absolute;
+          bottom: -8px;
+          left: 50%;
+          transform: translateX(-50%);
+          width: 80px;
           height: 4px;
-          background: linear-gradient(45deg, #1677ff, #40a9ff);
-          margin: 12px auto;
+          background: linear-gradient(90deg, #1890ff, #722ed1);
           border-radius: 2px;
-          box-shadow: 0 2px 8px rgba(22, 119, 255, 0.3);
         }
-        .category-image {
-          border-radius: 16px 16px 0 0;
+
+        .section-subtitle {
+          font-size: 1.125rem;
+          color: #666;
+        }
+
+        .section-icon {
+          margin-right: 12px;
+        }
+
+        .new-icon {
+          color: #52c41a;
+        }
+
+        .hot-icon {
+          color: #ff4d4f;
+        }
+
+        /* ================== CATEGORIES SECTION ================== */
+        .categories-section {
+          padding: 100px 0;
+          background: linear-gradient(135deg, #fafafa 0%, #f0f5ff 100%);
+          position: relative;
+        }
+
+        .categories-section::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 4px;
+          background: linear-gradient(90deg, #1890ff, #69c0ff, #1890ff);
+        }
+
+        .category-card {
+          border-radius: 20px;
           overflow: hidden;
+          border: none;
+          box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+          transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+          position: relative;
         }
+
+        .category-card::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 4px;
+          background: linear-gradient(90deg, #ff4d4f, #1890ff, #52c41a);
+          z-index: 1;
+        }
+
+        .category-card:hover {
+          transform: translateY(-12px);
+          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+        }
+
+        .category-image-container {
+          height: 220px;
+          overflow: hidden;
+          position: relative;
+        }
+
+        .category-image {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          transition: transform 0.6s ease;
+        }
+
+        .category-card:hover .category-image {
+          transform: scale(1.1);
+        }
+
         .category-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(to bottom, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+          display: flex;
+          align-items: flex-end;
+          justify-content: center;
+          padding: 20px;
+          opacity: 0;
+          transition: all 0.3s ease;
+        }
+
+        .category-card:hover .category-overlay {
+          opacity: 1;
+        }
+
+        .overlay-text {
+          color: #fff;
+          font-size: 16px;
+          font-weight: 600;
+          transform: translateY(20px);
+          transition: transform 0.3s ease;
+        }
+
+        .category-card:hover .overlay-text {
+          transform: translateY(0);
+        }
+
+        .category-title {
+          margin: 0 0 8px 0 !important;
+          font-size: 1.25rem !important;
+        }
+
+        .category-count {
+          font-size: 14px;
+        }
+
+        .category-button {
+          margin-top: 12px;
+          border-radius: 20px;
+          height: 40px;
+          padding: 0 24px;
+        }
+
+        /* ================== NEW PRODUCTS SECTION ================== */
+        .new-products-section {
+          padding: 100px 0;
+          background: linear-gradient(135deg, #ffffff 0%, #f6ffed 100%);
+          position: relative;
+        }
+
+        .new-products-section::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 4px;
+          background: linear-gradient(90deg, #52c41a, #73d13d, #52c41a);
+        }
+
+        /* ================== BEST SELLERS SECTION ================== */
+        .best-sellers-section {
+          padding: 100px 0;
+          background: linear-gradient(135deg, #f9f9f9 0%, #ffffff 100%);
+          position: relative;
+        }
+
+        .best-sellers-section::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          height: 4px;
+          background: linear-gradient(90deg, #ff4d4f, #faad14, #ff4d4f);
+        }
+
+        /* ================== PRODUCT CARD STYLES ================== */
+        .product-card {
+          border-radius: 20px;
+          overflow: hidden;
+          border: none;
+          box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+          transition: all 0.3s ease;
+          position: relative;
+          background: #fff;
+          cursor: pointer;
+        }
+
+        .product-card::before {
+          content: '';
           position: absolute;
           top: 0;
           left: 0;
           right: 0;
           bottom: 0;
-          background: rgba(22, 119, 255, 0.7);
+          border-radius: 20px;
+          padding: 2px;
+          background: linear-gradient(135deg, #ff4d4f, #1890ff, #52c41a);
+          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          -webkit-mask-composite: xor;
+          mask-composite: exclude;
+          opacity: 0;
+          transition: opacity 0.3s ease;
+          z-index: 1;
+        }
+
+        .product-card:hover::before {
+          opacity: 1;
+        }
+
+        .product-card-hovered {
+          transform: translateY(-8px);
+          box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+        }
+
+        .product-image-container {
+          position: relative;
+          overflow: hidden;
+          border-radius: 20px 20px 0 0;
+        }
+
+        .product-image {
+          width: 100%;
+          height: 280px;
+          object-fit: cover;
+          transition: all 0.5s ease;
+        }
+
+        .product-card:hover .product-image {
+          transform: scale(1.08);
+        }
+
+        .new-tag {
+          position: absolute;
+          top: 12px;
+          left: 12px;
+          z-index: 10;
+          font-weight: 700;
+          padding: 6px 12px;
+          border-radius: 20px;
+          background: linear-gradient(135deg, #ff4d4f, #ff7a45);
+          color: #fff;
+          font-size: 12px;
+          box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3);
+          animation: pulse 2s infinite;
+        }
+
+        .new-tag-icon {
+          margin-right: 4px;
+        }
+
+        @keyframes pulse {
+          0% {
+            box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3);
+          }
+          50% {
+            box-shadow: 0 4px 20px rgba(255, 77, 79, 0.6);
+          }
+          100% {
+            box-shadow: 0 4px 12px rgba(255, 77, 79, 0.3);
+          }
+        }
+
+        .product-hover-overlay {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(to bottom, transparent 40%, rgba(0, 0, 0, 0.7) 100%);
+          display: flex;
+          align-items: flex-end;
+          justify-content: center;
+          padding: 20px;
+          opacity: 0;
+          transition: all 0.3s ease;
+        }
+
+        .overlay-visible {
+          opacity: 1;
+        }
+
+        .product-actions {
+          display: flex;
+          gap: 8px;
+          transform: translateY(20px);
+          transition: transform 0.3s ease;
+        }
+
+        .product-card:hover .product-actions {
+          transform: translateY(0);
+        }
+
+        .action-button {
+          border-radius: 20px;
+          height: 40px;
+          padding: 0 20px;
+          background: linear-gradient(135deg, #1890ff, #096dd9);
+          border: none;
+        }
+
+        .wishlist-button {
+          background: #fff;
+          color: #ccc;
+          border: 2px solid #eee;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+          transition: all 0.3s ease;
+        }
+
+        .wishlist-button:hover {
+          color: #ff4d4f;
+          border-color: #ff4d4f;
+          transform: scale(1.1);
+        }
+
+        .wishlist-active {
+          background: #ff4d4f !important;
+          color: white !important;
+          border-color: #ff4d4f !important;
+          animation: heartbeat 1.5s ease-in-out infinite both;
+        }
+
+        @keyframes heartbeat {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.2); }
+        }
+
+        .product-info {
+          padding: 16px;
+        }
+
+        .product-brand {
+          font-size: 13px;
+          color: #666;
+          display: block;
+        }
+
+        .product-name {
+          margin: 8px 0 12px 0 !important;
+          height: 48px;
+          overflow: hidden;
+          font-size: 14px !important;
+          line-height: 1.4 !important;
+        }
+
+        .product-footer {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+
+        .product-price {
+          font-size: 18px;
+          color: #ff4d4f;
+        }
+
+        .rating-section {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+        }
+
+        .star-icon {
+          color: #FAAD14;
+          font-size: 14px;
+        }
+
+        .rating-text {
+          color: #FAAD14;
+          font-size: 14px;
+        }
+
+        .review-count {
+          color: #999;
+          font-size: 12px;
+        }
+
+        /* ================== CAROUSEL STYLES ================== */
+        .products-carousel {
+          position: relative;
+          padding: 0 40px;
+        }
+
+        .carousel-arrow {
+          position: absolute;
+          top: 50%;
+          transform: translateY(-50%);
+          z-index: 10;
+          width: 48px;
+          height: 48px;
+          border-radius: 50%;
+          background: #fff;
+          box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+          border: none;
           display: flex;
           align-items: center;
           justify-content: center;
-          opacity: 0;
-          transition: opacity 0.3s ease;
-        }
-        .category-card:hover .category-overlay {
-          opacity: 1;
-        }
-        .category-icon {
-          font-size: 4rem;
-          color: white;
-        }
-        .category-card {
-          border: none;
-          box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-          border-radius: 16px;
-          transition: all 0.3s ease;
-          overflow: hidden;
-          backdrop-filter: blur(10px);
-          background: rgba(255,255,255,0.8);
-        }
-        .category-card:hover {
-          box-shadow: 0 16px 40px rgba(0,0,0,0.15), 0 0 20px rgba(22,119,255,0.2);
-          transform: translateY(-5px);
-        }
-        /* Featured Products - Enhanced shadows and glow */
-        .featured-products-section {
-          padding: 80px 0;
-          background: #f8f9fa;
-        }
-        .product-image {
-          position: relative;
-          border-radius: 12px 12px 0 0;
-          overflow: hidden;
-        }
-        .hot-tag {
-          position: absolute;
-          top: 8px;
-          right: 8px;
-          z-index: 2;
-        }
-        .product-card {
-          border: none;
-          box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-          border-radius: 12px;
-          transition: all 0.3s ease;
-          height: 100%;
-          background: linear-gradient(145deg, #ffffff, #f8f9fa);
-        }
-        .product-card:hover {
-          box-shadow: 0 16px 40px rgba(0,0,0,0.15), 0 0 20px rgba(211,47,47,0.1);
-          transform: translateY(-8px);
-        }
-        /* Benefits Section */
-        .benefits-section {
-          padding: 80px 0;
-          background: white;
-        }
-        .benefit-icon {
-          margin-bottom: 16px;
-          transition: transform 0.3s ease;
-        }
-        .benefit-icon:hover {
-          transform: scale(1.1);
-        }
-        /* Newsletter Section - Enhanced glass effect */
-        .newsletter-section {
-          padding: 80px 0;
-          background: linear-gradient(135deg, #1677ff, #40a9ff);
-          color: white;
-        }
-        .newsletter-section .ant-typography {
-          color: white !important;
-        }
-        .newsletter-section .ant-form-item {
-          margin-bottom: 0;
-        }
-        .newsletter-section .ant-input {
-          background: rgba(255,255,255,0.1) !important;
-          border: 1px solid rgba(255,255,255,0.2) !important;
-          backdrop-filter: blur(10px);
-        }
-        .newsletter-section .ant-btn {
-          background: rgba(255,255,255,0.2) !important;
-          border: 1px solid rgba(255,255,255,0.3) !important;
-          backdrop-filter: blur(10px);
-        }
-        .slick-slide {
-          padding: 10px 5px;
-        }
-        .slick-track {
-          display: flex !important;
-          align-items: stretch;
-        }
-        .product-card .ant-card {
           transition: all 0.3s ease;
         }
-        .product-card:hover .ant-card {
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-          transform: translateY(-6px);
+
+        .carousel-arrow:hover {
+          background: #1890ff;
+          color: #fff;
+          transform: translateY(-50%) scale(1.1);
         }
-        .ant-card-meta-title {
-          font-size: 14px !important;
+
+        .prev-arrow {
+          left: -20px;
         }
-        .ant-card-meta-description {
-          font-size: 12px !important;
-          color: #777;
+
+        .next-arrow {
+          right: -20px;
         }
-        /* Responsive */
+
+        .products-carousel :global(.slick-list) {
+          padding: 20px 0;
+          margin: 0 -12px;
+        }
+
+        .products-carousel :global(.slick-slide > div) {
+          padding: 0 12px;
+        }
+
+        /* ================== LOADING & EMPTY STATES ================== */
+        .loading-container {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 80px 20px;
+        }
+
+        .empty-state {
+          text-align: center;
+          padding: 60px 20px;
+        }
+
+        .empty-text {
+          font-size: 18px;
+          color: #999;
+        }
+
+        /* ================== RESPONSIVE DESIGN ================== */
         @media (max-width: 768px) {
+          .banner-title {
+            font-size: 2.5rem !important;
+          }
+
+          .banner-subtitle {
+            font-size: 1.25rem !important;
+          }
+
+          .section-title {
+            font-size: 2rem !important;
+          }
+
+          .products-carousel {
+            padding: 0 20px;
+          }
+
+          .carousel-arrow {
+            width: 40px;
+            height: 40px;
+          }
+
+          .prev-arrow {
+            left: -10px;
+          }
+
+          .next-arrow {
+            right: -10px;
+          }
+
+          .categories-grid,
+          .products-grid {
+            margin: 0 -12px;
+          }
+        }
+
+        @media (max-width: 576px) {
+          .hero-section {
+            height: 50vh;
+            min-height: 400px;
+          }
+
+          .banner-slide {
+            height: 50vh;
+          }
+
           .banner-title {
             font-size: 2rem !important;
           }
-          .banner-desc {
-            font-size: 1rem !important;
-          }
-          .categories-section,
-          .featured-products-section,
-          .benefits-section,
-          .newsletter-section {
-            padding: 40px 0;
-          }
+
           .section-title {
-            font-size: 1.5rem !important;
+            font-size: 1.75rem !important;
+          }
+
+          .product-image {
+            height: 200px;
+          }
+
+          .categories-section,
+          .new-products-section,
+          .best-sellers-section {
+            padding: 60px 0;
           }
         }
       `}</style>

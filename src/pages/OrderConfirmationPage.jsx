@@ -68,7 +68,7 @@ const OrderConfirmationPage = () => {
   ];
 
   const handleBackToHome = () => navigate('/');
-  const handleViewOrder = () => navigate(`/my-orders/${orderId}`);
+  const handleViewOrder = () => navigate(`/profile`);
 
   // Breakdown totals - FULL INFO
   const subtotal = order.originalTotalAmount || (order.totalAmount + (order.discountAmount || 0) + (order.shippingFee || 0));  // Reconstruct if missing

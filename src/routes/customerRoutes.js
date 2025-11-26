@@ -8,6 +8,7 @@ import OrderHistoryPage from '../pages/OrderHistoryPage';
 import OrderDetailPage from '../pages/OrderDetailPage';
 import OrderConfirmationPage from '../pages/OrderConfirmationPage';
 import PaymentPage from '../pages/PaymentPage';
+import WishlistPage from '../pages/WishlistPage';
 // Import các trang khác chỉ dành cho user đã đăng nhập
 
 const customerRoutes = [
@@ -21,6 +22,7 @@ const customerRoutes = [
   { path: '/my-orders', element: <OrderHistoryPage /> },
   // Chi tiết đơn hàng cụ thể
   { path: '/my-orders/:id', element: <OrderDetailPage /> },
+  { path: '/wishlist', element: <WishlistPage /> },
   // ... các route khác cho user đã đăng nhập
   {  path: '/order-confirmation/:orderId', element: <OrderConfirmationPage /> },
   { path:'/payment/:orderId', element:<PaymentPage/>}   // SEPAY: QR + polling

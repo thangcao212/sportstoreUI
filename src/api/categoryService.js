@@ -1,8 +1,8 @@
 import api from './axiosConfig';
 
 const categoryService = {
-  createCategory: async (data) => {
-    const res = await api.post('/api/categories', data);
+  createCategory: async (formData) => {
+    const res = await api.post('/api/categories', formData);
     return res.data;
   },
 
@@ -11,8 +11,8 @@ const categoryService = {
     return res.data;
   },
 
-  updateCategory: async (id, data) => {
-    const res = await api.put(`/api/categories/${id}`, data);
+  updateCategory: async (id, formData) => {
+    const res = await api.put(`/api/categories/${id}`, formData);
     return res.data;
   },
 

@@ -389,13 +389,21 @@ const AdminDashboardPage = () => {
                 className="shadow-lg hover:shadow-xl transition-shadow"
               >
                 <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={weeklyData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                    <XAxis dataKey="day" tickFormatter={(value) => `T${value}`} stroke="#666" />
-                    <YAxis stroke="#666" />
-                    <Tooltip labelFormatter={(label) => `Thứ ${label}`} formatter={(value) => [`${value} đơn`, 'Số đơn']} />
-                    <Bar dataKey="count" fill="#1890ff" radius={[4, 4, 0, 0]} />
-                  </BarChart>
+                 {/* Biểu đồ số đơn theo tuần */}
+<BarChart data={weeklyData}>
+  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+  <XAxis 
+    dataKey="day" 
+    tickFormatter={(v) => ({1:"T2",2:"T3",3:"T4",4:"T5",5:"T6",6:"T7",7:"CN"}[v] || v)}
+    stroke="#666" 
+  />
+  <YAxis stroke="#666" />
+  <Tooltip 
+    labelFormatter={(label) => ({1:"Thứ 2",2:"Thứ 3",3:"Thứ 4",4:"Thứ 5",5:"Thứ 6",6:"Thứ 7",7:"Chủ Nhật"}[label] || label)}
+    formatter={(value) => [`${value} đơn`, 'Số đơn']}
+  />
+  <Bar dataKey="count" fill="#1890ff" radius={[4, 4, 0, 0]} />
+</BarChart>
                 </ResponsiveContainer>
               </Card>
             </Col>
@@ -410,13 +418,21 @@ const AdminDashboardPage = () => {
                 className="shadow-lg hover:shadow-xl transition-shadow"
               >
                 <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={weeklyProfitData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                    <XAxis dataKey="day" tickFormatter={(value) => `T${value}`} stroke="#666" />
-                    <YAxis stroke="#666" unit="₫" />
-                    <Tooltip labelFormatter={(label) => `Thứ ${label}`} formatter={(value) => [`${value.toLocaleString("vi-VN")} ₫`, 'Lợi nhuận']} />
-                    <Bar dataKey="profit" fill="#52c41a" radius={[4, 4, 0, 0]} />
-                  </BarChart>
+                {/* Biểu đồ lợi nhuận theo tuần */}
+<BarChart data={weeklyProfitData}>
+  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+  <XAxis 
+    dataKey="day" 
+    tickFormatter={(v) => ({1:"T2",2:"T3",3:"T4",4:"T5",5:"T6",6:"T7",7:"CN"}[v] || v)}
+    stroke="#666" 
+  />
+  <YAxis stroke="#666" unit="₫" />
+  <Tooltip 
+    labelFormatter={(label) => ({1:"Thứ 2",2:"Thứ 3",3:"Thứ 4",4:"Thứ 5",5:"Thứ 6",6:"Thứ 7",7:"Chủ Nhật"}[label] || label)}
+    formatter={(value) => [`${value.toLocaleString("vi-VN")} ₫`, 'Lợi nhuận']}
+  />
+  <Bar dataKey="profit" fill="#52c41a" radius={[4, 4, 0, 0]} />
+</BarChart>
                 </ResponsiveContainer>
               </Card>
             </Col>

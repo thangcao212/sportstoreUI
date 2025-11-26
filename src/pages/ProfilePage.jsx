@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Tabs, Form, Input, Button,Space, Avatar, Card, Table, Typography, message, Row, Col, DatePicker, Divider, Modal, Tag, Spin, Select, Image, Popconfirm, Tooltip, Checkbox } from 'antd';
+import { Tabs, Form, Input, Button, Space, Avatar, Card, Table, Typography, message, Row, Col, DatePicker, Divider, Modal, Tag, Spin, Select, Image, Popconfirm, Tooltip, Checkbox } from 'antd';
 import { UserOutlined, EditOutlined, SaveOutlined, LockOutlined, MailOutlined, LogoutOutlined, EnvironmentOutlined, CalendarOutlined, CameraOutlined, PlusOutlined, DeleteOutlined, EditTwoTone, CloseOutlined, EyeOutlined, ExclamationCircleOutlined, CommentOutlined } from '@ant-design/icons';
 import { useAuth } from '../hooks/useAuth';
 import { useNavigate } from 'react-router-dom';
@@ -29,7 +29,7 @@ const ProfilePage = () => {
   const [addressModalVisible, setAddressModalVisible] = useState(false);
   const [currentAddress, setCurrentAddress] = useState(null);
   const [provinces, setProvinces] = useState([]);
-  const [wards, setWards] = useState([]);  // 👈 UPDATED: Chỉ wards theo province (bỏ districts)
+  const [wards, setWards] = useState([]);
   const [orderModalVisible, setOrderModalVisible] = useState(false);
   const [currentOrder, setCurrentOrder] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
@@ -37,28 +37,25 @@ const ProfilePage = () => {
   const [previewUrl, setPreviewUrl] = useState('');
   const [uploading, setUploading] = useState(false);
 
-  const { updateUserAvatar } = useAuth(); // 👈 Lấy hàm mới từ context
-
   const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (isAuthenticated && user) {
       loadProfileData();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, user]);
 
   useEffect(() => {
     return () => {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-      }
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
   const loadProfileData = async () => {
     try {
       setLoading(true);
+
+      // 1. TẢI PROFILE
       const profileRes = await userService.getProfile();
       const profileData = profileRes?.data || profileRes || {};
 
@@ -68,30 +65,42 @@ const ProfilePage = () => {
         phone: profileData.phone,
         birthday: profileData.birthday ? dayjs(profileData.birthday) : null,
       });
-
       setAvatarUrl(profileData.avatar || '');
-      setAddresses(profileData.addresses || []);
 
-      // load provinces
+      // 2. TẢI RIÊNG DANH SÁCH ĐỊA CHỈ (API RIÊNG)
+      try {
+        const addrRes = await userService.getAddresses();
+        const addrList = (addrRes?.data || addrRes || []).map(addr => ({
+          ...addr,
+          isDefault: addr.default || addr.isDefault || false  // Chuẩn hóa field
+        }));
+        setAddresses(addrList);
+      } catch (err) {
+        console.error('Lỗi tải địa chỉ:', err);
+        message.error('Không tải được danh sách địa chỉ');
+        setAddresses([]);
+      }
+
+      // 3. TẢI TỈNH/THÀNH
       try {
         const provinceRes = await provinceService.getAllProvinces();
         setProvinces(provinceRes?.data || provinceRes || []);
       } catch (e) {
-        console.warn('Không tải được danh sách tỉnh:', e?.message || e);
+        console.warn('Không tải được danh sách tỉnh:', e);
         setProvinces([]);
       }
 
-      // load orders (defensive with different API shapes)
+      // 4. TẢI LỊCH SỬ ĐƠN HÀNG
       try {
         const ordersRes = await orderService.getUserOrderHistory({ page: 0, size: 10 });
         const payload = ordersRes?.data || ordersRes || {};
-        // support both { content: [...] } and [...]
         const list = Array.isArray(payload) ? payload : payload.content || payload.orders || payload.data || [];
         setOrders(list);
       } catch (e) {
-        console.warn('Không tải được lịch sử đơn hàng:', e?.message || e);
+        console.warn('Không tải được lịch sử đơn hàng:', e);
         setOrders([]);
       }
+
     } catch (error) {
       message.error('Lỗi tải thông tin hồ sơ: ' + (error?.message || error));
     } finally {
@@ -100,53 +109,34 @@ const ProfilePage = () => {
   };
 
   const getVietnameseStatus = (status) => {
-    const statusMap = {
-      PENDING: 'Chờ xác nhận',
-      WAITING_FOR_PAYMENT: 'Chờ thanh toán',
-      PROCESSING: 'Đang xử lý',
-      SHIPPED: 'Đã gửi hàng',
-      DELIVERED: 'Đã giao hàng',
-      COMPLETED: 'Hoàn thành',
-      CANCELED: 'Đã hủy',
+    const map = {
+      PENDING: 'Chờ xác nhận', WAITING_FOR_PAYMENT: 'Chờ thanh toán', PROCESSING: 'Đang xử lý',
+      SHIPPED: 'Đã gửi hàng', DELIVERED: 'Đã giao hàng', COMPLETED: 'Hoàn thành', CANCELED: 'Đã hủy',
     };
-    return statusMap[status] || status || '';
+    return map[status] || status || '';
   };
 
   const getPaymentMethodDisplay = (method) => {
-    const methodMap = {
-      COD: 'Thanh toán khi nhận hàng (COD)',
-      SEPAY: 'Thanh toán qua Vietin Bank (SEPAY)',
-    };
-    return methodMap[method] || method || '';
+    const map = { COD: 'Thanh toán khi nhận hàng (COD)', SEPAY: 'Thanh toán qua Vietin Bank (SEPAY)' };
+    return map[method] || method || '';
   };
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const preview = URL.createObjectURL(file);
-      setPreviewUrl(preview);
-      setAvatarFile(file);
-      // attempt upload
-      await handleAvatarUpload(file);
-      e.target.value = '';
-    }
+    if (!file) return;
+    const preview = URL.createObjectURL(file);
+    setPreviewUrl(preview);
+    setAvatarFile(file);
+    await handleAvatarUpload(file);
+    e.target.value = '';
   };
 
   const handleAvatarUpload = async (file) => {
-    if (!file) return;
-
     const isValidType = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
     const isLt2M = file.size / 1024 / 1024 < 2;
-    if (!isValidType) {
-      message.error('Chỉ cho phép JPG, PNG hoặc WebP!');
-      setPreviewUrl('');
-      setAvatarFile(null);
-      return;
-    }
-    if (!isLt2M) {
-      message.error('Ảnh phải nhỏ hơn 2MB!');
-      setPreviewUrl('');
-      setAvatarFile(null);
+    if (!isValidType || !isLt2M) {
+      message.error(isValidType ? 'Ảnh phải nhỏ hơn 2MB!' : 'Chỉ cho phép JPG, PNG, WebP!');
+      setPreviewUrl(''); setAvatarFile(null);
       return;
     }
 
@@ -155,20 +145,14 @@ const ProfilePage = () => {
       const formData = new FormData();
       formData.append('avatar', file);
       const res = await userService.uploadAvatar(formData);
-      const payload = res?.data || res;
-      // common shapes: { data: { url: '...' } } or { url: '...' } or string
-      const url = payload?.url || payload?.data || (typeof payload === 'string' ? payload : undefined);
+      const url = res?.data?.data || res?.data || (typeof res?.data === 'string' ? res.data : res?.url);
       if (url) {
         setAvatarUrl(url);
         message.success('Upload avatar thành công!');
-        await loadProfileData();
-      } else {
-        throw new Error('Server không trả về URL ảnh');
+        loadProfileData();
       }
     } catch (err) {
-      console.error('Upload error:', err);
       message.error('Upload thất bại: ' + (err?.message || err));
-      // keep preview so user can retry
     } finally {
       setUploading(false);
       setPreviewUrl('');
@@ -176,9 +160,7 @@ const ProfilePage = () => {
     }
   };
 
-  const triggerAvatarUpload = () => {
-    if (fileInputRef.current) fileInputRef.current.click();
-  };
+  const triggerAvatarUpload = () => fileInputRef.current?.click();
 
   const onPersonalFinish = async (values) => {
     try {
@@ -190,7 +172,7 @@ const ProfilePage = () => {
       await userService.updateProfile(updateData);
       message.success('Cập nhật thông tin thành công!');
       setIsEditing(false);
-      await loadProfileData();
+      loadProfileData();
     } catch (error) {
       message.error('Cập nhật thất bại: ' + (error?.message || error));
     }
@@ -209,7 +191,7 @@ const ProfilePage = () => {
   const handleForgotPassword = async (values) => {
     try {
       await userService.forgotPassword({ email: values.email });
-      message.success('Email reset password đã gửi!');
+      message.success('Email reset password đã gửi! Kiểm tra hộp thư nhé');
       setIsModalVisible(false);
       forgotForm.resetFields();
     } catch (error) {
@@ -220,7 +202,7 @@ const ProfilePage = () => {
   const handleLogoutAll = () => {
     Modal.confirm({
       title: 'Đăng xuất tất cả thiết bị?',
-      content: 'Bạn sẽ cần đăng nhập lại trên tất cả thiết bị.',
+      content: 'Bạn sẽ cần đăng nhập lại trên mọi thiết bị.',
       onOk: async () => {
         try {
           await userService.logoutAll();
@@ -235,36 +217,25 @@ const ProfilePage = () => {
   };
 
   const handleViewOrder = async (orderId) => {
-    if (!orderId) return message.error('Mã đơn hàng không hợp lệ');
     setOrderLoading(true);
     try {
       const res = await orderService.getOrderDetails(orderId);
-      const data = res?.data || res;
-      setCurrentOrder(data);
+      setCurrentOrder(res?.data || res);
       setOrderModalVisible(true);
     } catch (error) {
-      message.error('Lỗi tải chi tiết đơn hàng: ' + (error?.message || error));
+      message.error('Lỗi tải chi tiết đơn hàng');
     } finally {
       setOrderLoading(false);
     }
   };
 
-  // 👈 New handler for reviewing completed order
   const handleReviewOrder = (record) => {
-    if (!record || record.status !== 'COMPLETED') {
-      message.warning('Chỉ có thể đánh giá đơn hàng đã hoàn thành!');
-      return;
-    }
-    // Assume order has items with productId; navigate to first product for review
+    if (record.status !== 'COMPLETED') return message.warning('Chỉ đánh giá được đơn hàng hoàn thành!');
     const firstProductId = record.items?.[0]?.productId;
     if (firstProductId) {
-      message.info(`Chuyển đến trang sản phẩm để đánh giá. (Đơn có ${record.items.length} sản phẩm)`);
       navigate(`/products/${firstProductId}`);
-    } else {
-      message.warning('Không tìm thấy sản phẩm để đánh giá.');
     }
   };
-
   const orderColumns = [
     { title: 'Mã đơn', dataIndex: 'orderId', key: 'orderId' },
     { title: 'Ngày đặt', dataIndex: 'orderDate', key: 'orderDate', render: (date) => date ? dayjs(date).format('DD/MM/YYYY') : '' },
@@ -299,19 +270,29 @@ const ProfilePage = () => {
   const addressColumns = [
     { title: 'Địa chỉ đầy đủ', dataIndex: 'fullAddress', key: 'fullAddress' },
     { title: 'Ghi chú', dataIndex: 'label', key: 'label' },
-    { title: 'Mặc định', key: 'isDefault', render: (_, record) => <Tag color={record.isDefault ? 'green' : 'default'}>{record.isDefault ? 'Có' : 'Không'}</Tag> },
-    { title: 'Trạng thái', key: 'status', render: (_, record) => ((record.usedInOrders || 0) > 0 ? <Tag color="orange">Đang dùng cho {record.usedInOrders} đơn hàng ⚠️</Tag> : <Tag color="green">Sẵn sàng xóa</Tag>) },
-    { title: 'Hành động', key: 'actions', render: (_, record) => (
-      <div>
-        <Button type="link" icon={<EditTwoTone />} onClick={() => handleEditAddress(record)}>Sửa</Button>
-        <Popconfirm title="Xác nhận xóa" description="Bạn chắc chắn muốn xóa địa chỉ này? Hành động không thể hoàn tác." onConfirm={() => handleDeleteAddress(record.id, record.usedInOrders || 0)} okText="Xóa" cancelText="Hủy" icon={<ExclamationCircleOutlined style={{ color: 'red' }} />}>
-          <Button type="link" danger icon={<DeleteOutlined />} disabled={(record.usedInOrders || 0) > 0}>Xóa</Button>
-        </Popconfirm>
-      </div>
-    ) },
+    {
+      title: 'Mặc định',
+      key: 'isDefault',
+      render: (_, record) => <Tag color={record.isDefault ? 'green' : 'default'}>{record.isDefault ? 'Có' : 'Không'}</Tag>
+    },
+    {
+      title: 'Hành động',
+      key: 'actions',
+      render: (_, record) => (
+        <Space>
+          <Button type="link" icon={<EditTwoTone />} onClick={() => handleEditAddress(record)}>Sửa</Button>
+          <Popconfirm
+            title="Xác nhận xóa"
+            onConfirm={() => handleDeleteAddress(record.id)}
+            okText="Xóa" cancelText="Hủy"
+          >
+            <Button type="link" danger icon={<DeleteOutlined />}>Xóa</Button>
+          </Popconfirm>
+        </Space>
+      )
+    },
   ];
 
-  // 👈 UPDATED: Load wards directly on province change (bỏ districts)
   const handleProvinceChange = async (provinceCode) => {
     addressForm.setFieldsValue({ wardCode: undefined });
     setWards([]);
@@ -320,16 +301,14 @@ const ProfilePage = () => {
       const res = await provinceService.getWardsByProvince(provinceCode);
       setWards(res?.data || res || []);
     } catch (err) {
-      message.error(err?.message || 'Không thể tải danh sách xã/phường');
+      message.error('Không tải được danh sách phường/xã');
     }
   };
-
-  // 👈 REMOVED: handleDistrictChange() - No longer needed
 
   const handleAddAddress = () => {
     setCurrentAddress(null);
     addressForm.resetFields();
-    setWards([]);  // 👈 Bỏ districts
+    setWards([]);
     setAddressModalVisible(true);
   };
 
@@ -338,21 +317,17 @@ const ProfilePage = () => {
     addressForm.setFieldsValue({
       street: address.street,
       provinceCode: address.provinceCode,
-      wardCode: address.wardCode,  // 👈 Direct wardCode (bỏ districtCode)
+      wardCode: address.wardCode,
       label: address.label,
-      isDefault: !!address.isDefault,
+      isDefault: address.isDefault,
     });
-    try {
-      await handleProvinceChange(address.provinceCode);  // 👈 Load wards directly
-    } catch (err) {
-      message.error('Lỗi tải danh sách địa phương: ' + (err?.message || err));
-    }
+    await handleProvinceChange(address.provinceCode);
     setAddressModalVisible(true);
   };
 
   const onAddressFinish = async (values) => {
-    setLoading(true);
     try {
+      setLoading(true);
       if (currentAddress) {
         await userService.updateAddress(currentAddress.id, values);
         message.success('Cập nhật địa chỉ thành công!');
@@ -361,40 +336,23 @@ const ProfilePage = () => {
         message.success('Thêm địa chỉ thành công!');
       }
       setAddressModalVisible(false);
-      await loadProfileData();
+      loadProfileData(); // TẢI LẠI TOÀN BỘ (bao gồm addresses)
     } catch (error) {
-      let friendlyMsg = 'Ôi, cập nhật thất bại rồi! ';
-      const errMsg = error?.message || '';
-      if (errMsg.includes('Mã tỉnh') || errMsg.includes('Mã xã')) {  // 👈 UPDATED: Bỏ 'Mã huyện'
-        friendlyMsg += 'Mã tỉnh/phường không hợp lệ. Hãy chọn lại từ danh sách nhé! 😊';
-      } else if (errMsg.includes('không tồn tại')) {
-        friendlyMsg += 'Địa chỉ không tìm thấy. Thử tải lại trang đi!';
-      } else {
-        friendlyMsg += errMsg + '. Hãy thử lại sau.';
-      }
-      message.error(friendlyMsg);
+      message.error('Lỗi: ' + (error?.message || 'Vui lòng thử lại'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeleteAddress = async (id, usedInOrders = 0) => {
+  const handleDeleteAddress = async (id) => {
     try {
       await userService.deleteAddress(id);
       message.success('Xóa địa chỉ thành công!');
-      await loadProfileData();
+      loadProfileData();
     } catch (error) {
-      let friendlyMsg = 'Ôi, không xóa được địa chỉ này rồi! ';
-      const errMsg = error?.message || '';
-      if (errMsg.includes('sử dụng trong') || errMsg.includes('đơn hàng')) {
-        friendlyMsg += `Nó đang dùng cho ${usedInOrders || 'một số'} đơn hàng. Hãy cập nhật đơn hàng trước nhé! 📦`;
-      } else {
-        friendlyMsg += errMsg + '. Thử lại sau đi!';
-      }
-      message.error(friendlyMsg);
+      message.error('Xóa thất bại: ' + (error?.message || ''));
     }
   };
-
   const renderOrderDetails = () => {
     if (!currentOrder) return null;
     return (
@@ -598,7 +556,7 @@ const ProfilePage = () => {
               </Form.Item>
 
               <Form.Item name="newPassword" label="Mật khẩu mới" rules={[{ required: true, message: 'Nhập mật khẩu mới!' }]}>
-                <Input.Password placeholder="Nhập mật khẩu mới (8+ ký tự, hoa/thường/số)" />
+                <Input.Password placeholder="Nhập mật khẩu mới " />
               </Form.Item>
 
               <Form.Item name="confirmPassword" label="Xác nhận mật khẩu mới" dependencies={["newPassword"]} rules={[{ required: true, message: 'Xác nhận mật khẩu mới!' }, ({ getFieldValue }) => ({ validator(_, value) { if (!value || getFieldValue('newPassword') === value) { return Promise.resolve(); } return Promise.reject(new Error('Mật khẩu xác nhận không khớp!')); }, }), ]}>
@@ -613,12 +571,12 @@ const ProfilePage = () => {
 
           <Divider />
 
-          <Card style={{ borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
+          {/* <Card style={{ borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}>
             <Button type="primary" danger icon={<LogoutOutlined />} onClick={handleLogoutAll} block style={{ maxWidth: 300, borderRadius: '8px' }}>Đăng xuất tất cả thiết bị</Button>
             <Button type="link" onClick={() => setIsModalVisible(true)} icon={<MailOutlined />} style={{ marginLeft: 8 }}>Quên mật khẩu?</Button>
-          </Card>
+          </Card> */}
 
-          <Modal title="Quên mật khẩu" open={isModalVisible} onCancel={() => setIsModalVisible(false)} footer={null}>
+          {/* <Modal title="Quên mật khẩu" open={isModalVisible} onCancel={() => setIsModalVisible(false)} footer={null}>
             <Form form={forgotForm} layout="vertical" onFinish={handleForgotPassword}>
               <Form.Item name="email" label="Email" rules={[{ required: true, type: 'email', message: 'Nhập email hợp lệ!' }]}>
                 <Input placeholder="Nhập email của bạn" />
@@ -629,7 +587,7 @@ const ProfilePage = () => {
                 <Button onClick={() => setIsModalVisible(false)} style={{ marginLeft: 8, borderRadius: '8px' }}>Hủy</Button>
               </Form.Item>
             </Form>
-          </Modal>
+          </Modal> */}
         </TabPane>
       </Tabs>
     </div>
