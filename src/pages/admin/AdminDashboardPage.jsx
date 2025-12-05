@@ -279,7 +279,7 @@ const AdminDashboardPage = () => {
                 />
               </Card>
             </Col>
-            <Col xs={24} sm={12} md={6} lg={6}>
+            {/* <Col xs={24} sm={12} md={6} lg={6}>
               <Card className="shadow-lg hover:shadow-xl transition-shadow" bordered={false}>
                 <Statistic
                   title={<span className="text-indigo-600 font-semibold">Tổng chi phí</span>}
@@ -291,7 +291,7 @@ const AdminDashboardPage = () => {
                   prefix={<span>💸</span>}
                 />
               </Card>
-            </Col>
+            </Col> */}
           </Row>
 
           <Divider className="my-8" />

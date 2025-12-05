@@ -44,6 +44,8 @@ import {
 import adminOrderService from "../../api/admin/adminOrderService";
 import dayjs from "dayjs";
 import provinceService from "../../api/provinceService";
+import ExportExcelButton from "../admin/ExportExcelButton"
+
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
@@ -313,12 +315,12 @@ const AdminOrderListPage = () => {
     setIsStatusModalVisible(true);
   };
 
-  const showTrackingModal = (order) => {
-    setSelectedOrder(order);
-    formTracking.setFieldsValue({ trackingNumber: order.trackingNumber || "" });
-    setTrackingError("");
-    setIsTrackingModalVisible(true);
-  };
+  // const showTrackingModal = (order) => {
+  //   setSelectedOrder(order);
+  //   formTracking.setFieldsValue({ trackingNumber: order.trackingNumber || "" });
+  //   setTrackingError("");
+  //   setIsTrackingModalVisible(true);
+  // };
 
   // FIX CHÍNH: Không gửi request nếu chọn lại trạng thái hiện tại + ẨN option "Đã giao hàng" khi COD chưa thu tiền
   const handleUpdateStatus = async (values) => {
@@ -340,17 +342,17 @@ const AdminOrderListPage = () => {
     }
   };
 
-  const handleUpdateTracking = async (values) => {
-    try {
-      await adminOrderService.addTrackingNumber(selectedOrder.orderId, values.trackingNumber);
-      message.success("Cập nhật số tracking thành công.");
-      setIsTrackingModalVisible(false);
-      setTrackingError("");
-      fetchOrders();
-    } catch (err) {
-      setTrackingError(err.response?.data?.message || err.message || "Cập nhật thất bại");
-    }
-  };
+  // const handleUpdateTracking = async (values) => {
+  //   try {
+  //     await adminOrderService.addTrackingNumber(selectedOrder.orderId, values.trackingNumber);
+  //     message.success("Cập nhật số tracking thành công.");
+  //     setIsTrackingModalVisible(false);
+  //     setTrackingError("");
+  //     fetchOrders();
+  //   } catch (err) {
+  //     setTrackingError(err.response?.data?.message || err.message || "Cập nhật thất bại");
+  //   }
+  // };
 
   const handleConfirmProcessing = async () => {
     try {
@@ -433,13 +435,13 @@ const AdminOrderListPage = () => {
       width: 120,
       render: (status) => <Tag color={getStatusColor(status)}>{getVietnameseStatus(status)}</Tag>,
     },
-    {
-      title: "Tracking",
-      dataIndex: "trackingNumber",
-      sorter: true,
-      width: 100,
-      render: (text) => <Text type={text ? "success" : "secondary"}>{text || "Chưa có"}</Text>,
-    },
+    // {
+    //   title: "Tracking",
+    //   dataIndex: "trackingNumber",
+    //   sorter: true,
+    //   width: 100,
+    //   render: (text) => <Text type={text ? "success" : "secondary"}>{text || "Chưa có"}</Text>,
+    // },
     {
       title: "Địa chỉ",
       dataIndex: "deliveryAddress",
@@ -472,9 +474,9 @@ const AdminOrderListPage = () => {
           <Tooltip title="Cập nhật trạng thái">
             <Button type="link" icon={<EditOutlined />} onClick={() => showStatusModal(record)} size="small" />
           </Tooltip>
-          <Tooltip title="Cập nhật tracking">
+          {/* <Tooltip title="Cập nhật tracking">
             <Button type="link" icon={<EditOutlined />} onClick={() => showTrackingModal(record)} size="small" />
-          </Tooltip>
+          </Tooltip> */}
         </Space>
       ),
     },
@@ -501,10 +503,12 @@ const AdminOrderListPage = () => {
                 <Button icon={<ClearOutlined />} onClick={handleResetSearch} size="small">
                   Xóa bộ lọc
                 </Button>
-                <Button icon={<ExportOutlined />} size="small" onClick={() => message.info("Tính năng export sắp có!")}>
-                  Xuất Excel
-                </Button>
+                <ExportExcelButton 
+                  provinces={provinces}
+                  currentFilters={searchParams}
+                />
               </Space>
+              
             }
             bordered={false}
             style={{ borderRadius: 12, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}
@@ -644,7 +648,7 @@ const AdminOrderListPage = () => {
                     <div><Text strong>Trạng thái:</Text> <Tag color={getStatusColor(selectedOrder.status)}>{getVietnameseStatus(selectedOrder.status)}</Tag></div>
                     <div><Text strong>Phương thức TT:</Text> <Text>{getVietnamesePaymentMethod(selectedOrder.paymentMethod)}</Text></div>
                     <div><Text strong>Trạng thái TT:</Text> <Tag color={getStatusColor(selectedOrder.paymentStatus, "payment")}>{getVietnameseStatus(selectedOrder.paymentStatus, "payment")}</Tag></div>
-                    <div><Text strong>Tracking:</Text> <Text type={selectedOrder.trackingNumber ? "success" : "secondary"}>{selectedOrder.trackingNumber || "Chưa có"}</Text></div>
+                    {/* <div><Text strong>Tracking:</Text> <Text type={selectedOrder.trackingNumber ? "success" : "secondary"}>{selectedOrder.trackingNumber || "Chưa có"}</Text></div> */}
                     <div><Text strong>Ghi chú:</Text> <Text type="secondary">{selectedOrder.notes || "Không có"}</Text></div>
                   </Space>
                 </Card>
@@ -826,7 +830,7 @@ const AdminOrderListPage = () => {
       </Modal>
 
       {/* Tracking Modal */}
-      <Modal
+      {/* <Modal
         title={<Title level={5}>Cập nhật tracking #{selectedOrder?.orderId}</Title>}
         open={isTrackingModalVisible}
         onCancel={() => setIsTrackingModalVisible(false)}
@@ -840,7 +844,7 @@ const AdminOrderListPage = () => {
           </Form.Item>
           {trackingError && <Alert message="Lỗi cập nhật" description={trackingError} type="error" showIcon />}
         </Form>
-      </Modal>
+      </Modal> */}
     </div>
   );
 };

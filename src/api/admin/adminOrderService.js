@@ -252,6 +252,40 @@ const adminOrderService = {
       throw err;
     }
   },
+
+  exportOrdersToExcel: async (filters = {}) => {
+    try {
+      // Build query params từ filters
+      const params = new URLSearchParams();
+      
+      Object.keys(filters).forEach(key => {
+        const value = filters[key];
+        if (value !== undefined && value !== null && value !== '') {
+          if (Array.isArray(value)) {
+            // Xử lý mảng (status, paymentMethod, emails)
+            if (value.length > 0) {
+              params.append(key, value.join(','));
+            }
+          } else if (value instanceof Date) {
+            // Xử lý Date object
+            params.append(key, value.toISOString().split('T')[0]);
+          } else {
+            params.append(key, value);
+          }
+        }
+      });
+
+      const res = await api.get(`/api/orders/admin/export/excel?${params.toString()}`, {
+        responseType: 'blob' // QUAN TRỌNG: để nhận file binary
+      });
+      
+      return res;
+    } catch (err) {
+      message.error(err.response?.data?.message || 'Không thể xuất file Excel');
+      throw err;
+    }
+  },
 };
+
 
 export default adminOrderService;
