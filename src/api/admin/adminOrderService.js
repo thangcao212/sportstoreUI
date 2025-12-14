@@ -35,21 +35,7 @@ const adminOrderService = {
     }
   },
 
-  // Thêm số tracking
-  addTrackingNumber: async (orderId, trackingNumber) => {
-    try {
-      const res = await api.put(`/api/orders/admin/${orderId}/tracking`, { trackingNumber });
-      return res.data; // Trả về ApiResponse<OrderResponse>
-    } catch (err) {
-      const errorMessage = err.response?.data?.message || 'Không thể thêm số tracking';
-      if (errorMessage.includes('Tracking number is required')) {
-        message.error('Vui lòng nhập số tracking');
-      } else {
-        message.error(errorMessage);
-      }
-      throw err;
-    }
-  },
+ 
 
   // Tìm kiếm đơn hàng
   searchOrders: async (searchRequest = {}, page = 0, size = 20) => {
@@ -71,27 +57,9 @@ const adminOrderService = {
     }
   },
 
-  // Xác nhận xử lý đơn COD
-  confirmProcessing: async (orderId) => {
-    try {
-      const res = await api.put(`/api/orders/admin/${orderId}/confirm-processing`);
-      return res.data;
-    } catch (err) {
-      message.error(err.message || "Không thể xác nhận xử lý đơn");
-      throw err;
-    }
-  },
+ 
 
-  // Xác nhận thanh toán COD
-  confirmCodPayment: async (orderId) => {
-    try {
-      const res = await api.put(`/api/orders/admin/${orderId}/confirm-cod-payment`);
-      return res.data;
-    } catch (err) {
-      message.error(err.message || "Không thể xác nhận thanh toán COD");
-      throw err;
-    }
-  },
+  
 
   // ================== DASHBOARD ==================
 
@@ -177,15 +145,7 @@ const adminOrderService = {
     }
   },
 
-  getPossibleStatuses: async (orderId) => {
-    try {
-      const res = await api.get(`/api/orders/admin/${orderId}/possible-statuses`);
-      return res.data; // List of possible OrderStatus strings
-    } catch (err) {
-      message.error(err.response?.data?.message || 'Không thể tải trạng thái hợp lệ');
-      throw err;
-    }
-  },
+ 
 
   // Doanh thu theo tháng trong năm
   getMonthlyRevenue: async (year) => {
@@ -221,12 +181,23 @@ const adminOrderService = {
   },
 
   // Top sản phẩm bán chạy
-  getTopProducts: async (limit = 5) => {
+  getTopProducts: async (limit = 10) => {
     try {
       const res = await api.get("/api/orders/top-products", { params: { limit } });
       return res.data;
     } catch (err) {
       message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
+      throw err;
+    }
+  },
+
+  //Tóp sản phẩn bán ít
+  getWorstProducts: async (limit = 10) => {
+    try {
+      const res = await api.get("/api/orders/worst-products", { params: { limit } });
+      return res.data;
+    } catch (err) {
+      message.error(err.response?.data?.message || "Không thể lấy tóp sản phần bán ít");
       throw err;
     }
   },

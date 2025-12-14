@@ -4,6 +4,7 @@ import { ExportOutlined, DownloadOutlined, CloseOutlined } from '@ant-design/ico
 import adminOrderService from '../../api/admin/adminOrderService';
 import productService from '../../api/productService'; // IMPORT productService
 import dayjs from 'dayjs';
+import provinceService from '../../api/provinceService';
 
 const { Option } = Select;
 const { RangePicker } = DatePicker;
@@ -21,10 +22,7 @@ const ExportExcelButton = ({ provinces = [], currentFilters = {} }) => {
   // Map tiếng Việt
   const orderStatusMap = {
     PENDING: "Chờ xác nhận",
-    WAITING_FOR_PAYMENT: "Chờ thanh toán", 
-    PROCESSING: "Đang xử lý",
-    SHIPPED: "Đã gửi hàng",
-    DELIVERED: "Đã giao hàng",
+   
     CANCELED: "Đã hủy",
     COMPLETED: "Hoàn thành",
   };
@@ -80,19 +78,20 @@ const ExportExcelButton = ({ provinces = [], currentFilters = {} }) => {
   };
 
   // Xử lý khi chọn tỉnh - FIX: Đảm bảo setWards hoạt động đúng
-  const handleProvinceChange = (provinceCode) => {
-    exportForm.setFieldsValue({ wardCode: undefined });
+  const handleProvinceChange = async (provinceCode) => {
+  exportForm.setFieldsValue({ wardCode: undefined });
+  setWards([]);
+
+  if (!provinceCode) return;
+
+  try {
+    const wardList = await provinceService.getWardsByProvince(provinceCode);
+    setWards(wardList || []);
+  } catch (err) {
+    message.error('Không thể tải danh sách phường/xã');
     setWards([]);
-    
-    if (provinceCode) {
-      const selectedProvince = provinces.find(p => p.code === provinceCode);
-      if (selectedProvince && selectedProvince.wards) {
-        setWards(selectedProvince.wards);
-      } else {
-        setWards([]);
-      }
-    }
-  };
+  }
+};
 
   // Xử lý export
   const handleExport = async (values) => {
@@ -248,7 +247,7 @@ const ExportExcelButton = ({ provinces = [], currentFilters = {} }) => {
               </Col>
 
               {/* Trạng thái thanh toán */}
-              <Col span={12}>
+              {/* <Col span={12}>
                 <Form.Item name="paymentStatus" label="Trạng thái thanh toán">
                   <Select 
                     mode="multiple" 
@@ -260,7 +259,7 @@ const ExportExcelButton = ({ provinces = [], currentFilters = {} }) => {
                     ))}
                   </Select>
                 </Form.Item>
-              </Col>
+              </Col> */}
 
               {/* Khoảng tổng tiền */}
               <Col span={12}>
@@ -332,7 +331,7 @@ const ExportExcelButton = ({ provinces = [], currentFilters = {} }) => {
                 </Form.Item>
               </Col>
 
-              {/* <Col span={12}>
+              <Col span={12}>
                 <Form.Item name="wardCode" label="Phường/Xã">
                   <Select 
                     placeholder={wards.length > 0 ? "Chọn phường/xã" : "Vui lòng chọn tỉnh trước"}
@@ -348,7 +347,7 @@ const ExportExcelButton = ({ provinces = [], currentFilters = {} }) => {
                     ))}
                   </Select>
                 </Form.Item>
-              </Col> */}
+              </Col>
 
               {/* Sản phẩm - FIXED: Sử dụng danh sách sản phẩm từ productService */}
               <Col span={24}>

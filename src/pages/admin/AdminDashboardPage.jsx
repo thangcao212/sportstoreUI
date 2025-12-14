@@ -27,8 +27,8 @@ const AdminDashboardPage = () => {
   const [summary, setSummary] = useState({
     totalOrders: 0,
     totalRevenue: 0,
-    totalProfit: 0,  // 👈 NEW: Lợi nhuận tổng
-    totalCost: 0,    // 👈 NEW: Tổng chi phí
+    totalProfit: 0,
+    totalCost: 0,
     totalCanceled: 0,
     totalCompleted: 0,
   });
@@ -39,30 +39,47 @@ const AdminDashboardPage = () => {
   const [statusRatio, setStatusRatio] = useState([]);
   const [monthlyRevenue, setMonthlyRevenue] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
+  const [worstProducts, setWorstProducts] = useState([]);
+  const [topProductsByProfit, setTopProductsByProfit] = useState([]);
 
-  // Orders: Profit (NEW)
+  // Orders: Profit
   const [dailyProfitData, setDailyProfitData] = useState([]);
   const [weeklyProfitData, setWeeklyProfitData] = useState([]);
   const [monthlyProfitData, setMonthlyProfitData] = useState([]);
   const [yearlyProfitData, setYearlyProfitData] = useState([]);
-  const [topProductsByProfit, setTopProductsByProfit] = useState([]);
 
   // Users
   const [userData, setUserData] = useState([]);
-  const [userMode, setUserMode] = useState("daily"); // daily | monthly | yearly
+  const [userMode, setUserMode] = useState("daily");
 
   // Chọn tháng/năm
   const [selectedMonth, setSelectedMonth] = useState(dayjs().month() + 1);
   const [selectedYear, setSelectedYear] = useState(dayjs().year());
 
-  // Load dữ liệu orders: Transactions
+  // Load dữ liệu
+  useEffect(() => {
+    loadDailyData(selectedMonth, selectedYear);
+    loadWeeklyData();
+    loadStatusRatio();
+    loadMonthlyRevenue(selectedYear);
+    loadTopProducts();
+    loadDailyProfit(selectedMonth, selectedYear);
+    loadWeeklyProfit();
+    loadMonthlyProfit(selectedYear);
+    loadYearlyProfit(5);
+    loadTopProductsByProfit();
+    loadWorstProducts();
+    adminOrderService.getSummary().then((res) => setSummary(res.data || res));
+  }, [selectedMonth, selectedYear]);
+
+  useEffect(() => {
+    loadUserData(userMode);
+  }, [userMode, selectedMonth, selectedYear]);
+
   const loadDailyData = (month, year) => {
     adminOrderService.getDailyTransactions(month, year).then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([day, count]) => ({
-        day,
-        count,
-      }));
+      const formatted = Object.entries(data).map(([day, count]) => ({ day, count }));
       setDailyData(formatted);
     });
   };
@@ -70,10 +87,7 @@ const AdminDashboardPage = () => {
   const loadWeeklyData = () => {
     adminOrderService.getWeeklyTransactions().then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([day, count]) => ({
-        day,
-        count,
-      }));
+      const formatted = Object.entries(data).map(([day, count]) => ({ day, count }));
       setWeeklyData(formatted);
     });
   };
@@ -81,10 +95,7 @@ const AdminDashboardPage = () => {
   const loadStatusRatio = () => {
     adminOrderService.getOrderStatusRatio().then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([status, value]) => ({
-        name: status,
-        value,
-      }));
+      const formatted = Object.entries(data).map(([status, value]) => ({ name: status, value }));
       setStatusRatio(formatted);
     });
   };
@@ -92,29 +103,31 @@ const AdminDashboardPage = () => {
   const loadMonthlyRevenue = (year) => {
     adminOrderService.getMonthlyRevenue(year).then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([month, revenue]) => ({
-        month: `Th${month}`,
-        revenue,
-      }));
+      const formatted = Object.entries(data).map(([month, revenue]) => ({ month: `Th${month}`, revenue }));
       setMonthlyRevenue(formatted);
     });
   };
 
   const loadTopProducts = () => {
-    adminOrderService.getTopProducts(5).then((res) => {
+    adminOrderService.getTopProducts(10).then((res) => {
       const data = res.data || res;
-      setTopProducts(data);
+      console.log('Top products data:', data);
+      setTopProducts(Array.isArray(data) ? data : []);
     });
   };
 
-  // 👈 NEW: Load dữ liệu profit
+  const loadWorstProducts = () => {
+    adminOrderService.getWorstProducts(10).then((res) => {
+      const data = res.data || res;
+      console.log('Worst products data:', data);
+      setWorstProducts(Array.isArray(data) ? data : []);
+    });
+  };
+
   const loadDailyProfit = (month, year) => {
     adminOrderService.getDailyProfit(month, year).then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([day, profit]) => ({
-        day,
-        profit: Number(profit),  // Convert BigDecimal to number for chart
-      }));
+      const formatted = Object.entries(data).map(([day, profit]) => ({ day, profit: Number(profit) }));
       setDailyProfitData(formatted);
     });
   };
@@ -122,10 +135,7 @@ const AdminDashboardPage = () => {
   const loadWeeklyProfit = () => {
     adminOrderService.getWeeklyProfit().then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([day, profit]) => ({
-        day,
-        profit: Number(profit),
-      }));
+      const formatted = Object.entries(data).map(([day, profit]) => ({ day, profit: Number(profit) }));
       setWeeklyProfitData(formatted);
     });
   };
@@ -133,10 +143,7 @@ const AdminDashboardPage = () => {
   const loadMonthlyProfit = (year) => {
     adminOrderService.getMonthlyProfit(year).then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([month, profit]) => ({
-        month: `Th${month}`,
-        profit: Number(profit),
-      }));
+      const formatted = Object.entries(data).map(([month, profit]) => ({ month: `Th${month}`, profit: Number(profit) }));
       setMonthlyProfitData(formatted);
     });
   };
@@ -144,10 +151,7 @@ const AdminDashboardPage = () => {
   const loadYearlyProfit = (yearsBack = 5) => {
     adminOrderService.getYearlyProfit(yearsBack).then((res) => {
       const data = res.data || res;
-      const formatted = Object.entries(data).map(([year, profit]) => ({
-        year,
-        profit: Number(profit),
-      }));
+      const formatted = Object.entries(data).map(([year, profit]) => ({ year, profit: Number(profit) }));
       setYearlyProfitData(formatted);
     });
   };
@@ -155,64 +159,228 @@ const AdminDashboardPage = () => {
   const loadTopProductsByProfit = () => {
     adminOrderService.getTopProductsByProfit(5).then((res) => {
       const data = res.data || res;
-      setTopProductsByProfit(data);
+      console.log('Top products by profit data:', data);
+      setTopProductsByProfit(Array.isArray(data) ? data : []);
     });
   };
 
-  // Load dữ liệu user
   const loadUserData = (mode) => {
     if (mode === "daily") {
       adminUserService.getDailyNewUsers(selectedMonth, selectedYear).then((res) => {
         const data = res.data || res;
-        const formatted = Object.entries(data).map(([day, count]) => ({
-          label: day,
-          count,
-        }));
+        const formatted = Object.entries(data).map(([day, count]) => ({ label: day, count }));
         setUserData(formatted);
       });
     } else if (mode === "monthly") {
       adminUserService.getMonthlyNewUsers(selectedYear).then((res) => {
         const data = res.data || res;
-        const formatted = Object.entries(data).map(([month, count]) => ({
-          label: `Th${month}`,
-          count,
-        }));
+        const formatted = Object.entries(data).map(([month, count]) => ({ label: `Th${month}`, count }));
         setUserData(formatted);
       });
     } else {
       adminUserService.getYearlyNewUsers().then((res) => {
         const data = res.data || res;
-        const formatted = Object.entries(data).map(([year, count]) => ({
-          label: year,
-          count,
-        }));
+        const formatted = Object.entries(data).map(([year, count]) => ({ label: year, count }));
         setUserData(formatted);
       });
     }
   };
 
-  useEffect(() => {
-    loadDailyData(selectedMonth, selectedYear);
-    loadWeeklyData();
-    loadStatusRatio();
-    loadMonthlyRevenue(selectedYear);
-    loadTopProducts();
+  // Columns cho bảng sản phẩm
+  const topProductsColumns = [
+    {
+      title: "STT",
+      key: "index",
+      width: 60,
+      align: "center",
+      render: (text, record, index) => (
+        <div className="flex items-center justify-center">
+          {index === 0 && <span className="text-2xl">🥇</span>}
+          {index === 1 && <span className="text-2xl">🥈</span>}
+          {index === 2 && <span className="text-2xl">🥉</span>}
+          {index > 2 && (
+            <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center">
+              <span className="text-blue-600 font-bold">{index + 1}</span>
+            </div>
+          )}
+        </div>
+      )
+    },
+    {
+      title: "Ảnh",
+      dataIndex: "image",
+      key: "image",
+      width: 80,
+      render: (img, record) => (
+        <div className="flex items-center justify-center">
+          <img 
+            src={img || "https://via.placeholder.com/50"} 
+            alt={record.productName || "Sản phẩm"}
+            style={{ 
+              width: 50, 
+              height: 50, 
+              objectFit: "cover", 
+              borderRadius: 8,
+              border: "2px solid #f0f0f0"
+            }} 
+          />
+        </div>
+      )
+    },
+    {
+      title: "Sản phẩm",
+      key: "productInfo",
+      render: (record) => (
+        <div>
+          <div className="font-semibold text-gray-800">{record.productName}</div>
+          <div className="text-gray-500 text-sm">Mã: #{record.productId}</div>
+        </div>
+      )
+    },
+    {
+      title: "Đã bán",
+      dataIndex: "totalSold",
+      key: "totalSold",
+      width: 100,
+      align: "center",
+      render: (val) => (
+        <div className="bg-blue-50 px-3 py-2 rounded-lg">
+          <span className="text-blue-600 font-bold text-lg">{(val || 0).toLocaleString()}</span>
+        </div>
+      )
+    }
+  ];
 
-    // 👈 NEW: Load profit data
-    loadDailyProfit(selectedMonth, selectedYear);
-    loadWeeklyProfit();
-    loadMonthlyProfit(selectedYear);
-    loadYearlyProfit(5);
-    loadTopProductsByProfit();
+  const worstProductsColumns = [
+    {
+      title: "STT",
+      key: "index",
+      width: 60,
+      align: "center",
+      render: (text, record, index) => (
+        <div className="flex items-center justify-center">
+          {index === 0 && <span className="text-2xl text-red-500">⚠️</span>}
+          {index > 0 && (
+            <div className="w-8 h-8 rounded-full bg-red-100 flex items-center justify-center">
+              <span className="text-red-600 font-bold">{index + 1}</span>
+            </div>
+          )}
+        </div>
+      )
+    },
+    {
+      title: "Ảnh",
+      dataIndex: "image",
+      key: "image",
+      width: 80,
+      render: (img, record) => (
+        <div className="flex items-center justify-center">
+          <img 
+            src={img || "https://via.placeholder.com/50"} 
+            alt={record.productName || "Sản phẩm"}
+            style={{ 
+              width: 50, 
+              height: 50, 
+              objectFit: "cover", 
+              borderRadius: 8,
+              border: "2px solid #f0f0f0",
+              opacity: record.totalSold === 0 ? 0.5 : 1
+            }} 
+          />
+        </div>
+      )
+    },
+    {
+      title: "Sản phẩm",
+      key: "productInfo",
+      render: (record) => (
+        <div>
+          <div className="font-semibold text-gray-800">{record.productName}</div>
+          <div className="text-gray-500 text-sm">Mã: #{record.productId}</div>
+        </div>
+      )
+    },
+    {
+      title: "Đã bán",
+      dataIndex: "totalSold",
+      key: "totalSold",
+      width: 100,
+      align: "center",
+      render: (val) => (
+        <div className={`px-3 py-2 rounded-lg ${val === 0 ? 'bg-red-50' : 'bg-orange-50'}`}>
+          <span className={`font-bold text-lg ${val === 0 ? 'text-red-600' : 'text-orange-600'}`}>
+            {(val || 0).toLocaleString()}
+          </span>
+        </div>
+      )
+    }
+  ];
 
-    adminOrderService.getSummary().then((res) => setSummary(res.data || res));
-
-    // loadUserData(userMode);
-  }, [selectedMonth, selectedYear]);
-
-  useEffect(() => {
-    loadUserData(userMode);
-  }, [userMode, selectedMonth, selectedYear]);
+  const profitProductsColumns = [
+    {
+      title: "STT",
+      key: "index",
+      width: 60,
+      align: "center",
+      render: (text, record, index) => (
+        <div className="flex items-center justify-center">
+          {index === 0 && <span className="text-2xl">💎</span>}
+          {index === 1 && <span className="text-2xl">💰</span>}
+          {index === 2 && <span className="text-2xl">💵</span>}
+          {index > 2 && (
+            <div className="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center">
+              <span className="text-green-600 font-bold">{index + 1}</span>
+            </div>
+          )}
+        </div>
+      )
+    },
+    {
+      title: "Ảnh",
+      dataIndex: "image",
+      key: "image",
+      width: 80,
+      render: (img, record) => (
+        <div className="flex items-center justify-center">
+          <img 
+            src={img || "https://via.placeholder.com/50"} 
+            alt={record.productName || "Sản phẩm"}
+            style={{ 
+              width: 50, 
+              height: 50, 
+              objectFit: "cover", 
+              borderRadius: 8,
+              border: "2px solid #f0f0f0"
+            }} 
+          />
+        </div>
+      )
+    },
+    {
+      title: "Sản phẩm",
+      key: "productInfo",
+      render: (record) => (
+        <div>
+          <div className="font-semibold text-gray-800">{record.productName}</div>
+          <div className="text-gray-500 text-sm">Mã: #{record.productId}</div>
+        </div>
+      )
+    },
+    {
+      title: "Lợi nhuận",
+      dataIndex: "totalProfit",
+      key: "totalProfit",
+      width: 120,
+      align: "center",
+      render: (val) => (
+        <div className="bg-green-50 px-3 py-2 rounded-lg">
+          <span className="text-green-600 font-bold text-lg">
+            {Number(val || 0).toLocaleString("vi-VN")} ₫
+          </span>
+        </div>
+      )
+    }
+  ];
 
   return (
     <div className="p-6 admin-dashboard-page bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
@@ -221,7 +389,7 @@ const AdminDashboardPage = () => {
           <h1 className="text-3xl font-bold mb-2 text-gray-800">📊 Admin Dashboard</h1>
           <p className="text-gray-600">Tổng quan hiệu suất kinh doanh theo thời gian thực</p>
 
-          {/* KPI Cards - 2 rows for more space */}
+          {/* KPI Cards */}
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={6} lg={6}>
               <Card className="shadow-lg hover:shadow-xl transition-shadow" bordered={false}>
@@ -279,7 +447,7 @@ const AdminDashboardPage = () => {
                 />
               </Card>
             </Col>
-            {/* <Col xs={24} sm={12} md={6} lg={6}>
+            <Col xs={24} sm={12} md={6} lg={6}>
               <Card className="shadow-lg hover:shadow-xl transition-shadow" bordered={false}>
                 <Statistic
                   title={<span className="text-indigo-600 font-semibold">Tổng chi phí</span>}
@@ -291,12 +459,12 @@ const AdminDashboardPage = () => {
                   prefix={<span>💸</span>}
                 />
               </Card>
-            </Col> */}
+            </Col>
           </Row>
 
           <Divider className="my-8" />
 
-          {/* Charts Row 1: Daily & Weekly */}
+          {/* Charts Row 1: Daily Orders & Profit */}
           <Row gutter={24} className="mb-8">
             <Col xs={24} lg={12}>
               <Card
@@ -311,9 +479,7 @@ const AdminDashboardPage = () => {
                   <div className="flex gap-2">
                     <Select value={selectedMonth} onChange={setSelectedMonth} style={{ width: 100 }}>
                       {Array.from({ length: 12 }, (_, i) => (
-                        <Option key={i + 1} value={i + 1}>
-                          Th {i + 1}
-                        </Option>
+                        <Option key={i + 1} value={i + 1}>Th {i + 1}</Option>
                       ))}
                     </Select>
                     <Select value={selectedYear} onChange={setSelectedYear} style={{ width: 100 }}>
@@ -349,9 +515,7 @@ const AdminDashboardPage = () => {
                   <div className="flex gap-2">
                     <Select value={selectedMonth} onChange={setSelectedMonth} style={{ width: 100 }}>
                       {Array.from({ length: 12 }, (_, i) => (
-                        <Option key={i + 1} value={i + 1}>
-                          Th {i + 1}
-                        </Option>
+                        <Option key={i + 1} value={i + 1}>Th {i + 1}</Option>
                       ))}
                     </Select>
                     <Select value={selectedYear} onChange={setSelectedYear} style={{ width: 100 }}>
@@ -376,7 +540,7 @@ const AdminDashboardPage = () => {
             </Col>
           </Row>
 
-          {/* Charts Row 2: Weekly & Status Ratio */}
+          {/* Charts Row 2: Weekly Orders & Profit */}
           <Row gutter={24} className="mb-8">
             <Col xs={24} lg={12}>
               <Card
@@ -389,21 +553,20 @@ const AdminDashboardPage = () => {
                 className="shadow-lg hover:shadow-xl transition-shadow"
               >
                 <ResponsiveContainer width="100%" height={300}>
-                 {/* Biểu đồ số đơn theo tuần */}
-<BarChart data={weeklyData}>
-  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-  <XAxis 
-    dataKey="day" 
-    tickFormatter={(v) => ({1:"T2",2:"T3",3:"T4",4:"T5",5:"T6",6:"T7",7:"CN"}[v] || v)}
-    stroke="#666" 
-  />
-  <YAxis stroke="#666" />
-  <Tooltip 
-    labelFormatter={(label) => ({1:"Thứ 2",2:"Thứ 3",3:"Thứ 4",4:"Thứ 5",5:"Thứ 6",6:"Thứ 7",7:"Chủ Nhật"}[label] || label)}
-    formatter={(value) => [`${value} đơn`, 'Số đơn']}
-  />
-  <Bar dataKey="count" fill="#1890ff" radius={[4, 4, 0, 0]} />
-</BarChart>
+                  <BarChart data={weeklyData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis 
+                      dataKey="day" 
+                      tickFormatter={(v) => ({1:"T2",2:"T3",3:"T4",4:"T5",5:"T6",6:"T7",7:"CN"}[v] || v)}
+                      stroke="#666" 
+                    />
+                    <YAxis stroke="#666" />
+                    <Tooltip 
+                      labelFormatter={(label) => ({1:"Thứ 2",2:"Thứ 3",3:"Thứ 4",4:"Thứ 5",5:"Thứ 6",6:"Thứ 7",7:"Chủ Nhật"}[label] || label)}
+                      formatter={(value) => [`${value} đơn`, 'Số đơn']}
+                    />
+                    <Bar dataKey="count" fill="#1890ff" radius={[4, 4, 0, 0]} />
+                  </BarChart>
                 </ResponsiveContainer>
               </Card>
             </Col>
@@ -418,21 +581,20 @@ const AdminDashboardPage = () => {
                 className="shadow-lg hover:shadow-xl transition-shadow"
               >
                 <ResponsiveContainer width="100%" height={300}>
-                {/* Biểu đồ lợi nhuận theo tuần */}
-<BarChart data={weeklyProfitData}>
-  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-  <XAxis 
-    dataKey="day" 
-    tickFormatter={(v) => ({1:"T2",2:"T3",3:"T4",4:"T5",5:"T6",6:"T7",7:"CN"}[v] || v)}
-    stroke="#666" 
-  />
-  <YAxis stroke="#666" unit="₫" />
-  <Tooltip 
-    labelFormatter={(label) => ({1:"Thứ 2",2:"Thứ 3",3:"Thứ 4",4:"Thứ 5",5:"Thứ 6",6:"Thứ 7",7:"Chủ Nhật"}[label] || label)}
-    formatter={(value) => [`${value.toLocaleString("vi-VN")} ₫`, 'Lợi nhuận']}
-  />
-  <Bar dataKey="profit" fill="#52c41a" radius={[4, 4, 0, 0]} />
-</BarChart>
+                  <BarChart data={weeklyProfitData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis 
+                      dataKey="day" 
+                      tickFormatter={(v) => ({1:"T2",2:"T3",3:"T4",4:"T5",5:"T6",6:"T7",7:"CN"}[v] || v)}
+                      stroke="#666" 
+                    />
+                    <YAxis stroke="#666" unit="₫" />
+                    <Tooltip 
+                      labelFormatter={(label) => ({1:"Thứ 2",2:"Thứ 3",3:"Thứ 4",4:"Thứ 5",5:"Thứ 6",6:"Thứ 7",7:"Chủ Nhật"}[label] || label)}
+                      formatter={(value) => [`${value.toLocaleString("vi-VN")} ₫`, 'Lợi nhuận']}
+                    />
+                    <Bar dataKey="profit" fill="#52c41a" radius={[4, 4, 0, 0]} />
+                  </BarChart>
                 </ResponsiveContainer>
               </Card>
             </Col>
@@ -541,88 +703,191 @@ const AdminDashboardPage = () => {
             </Col>
           </Row>
 
-          {/* Top Products Row */}
-          <Row gutter={24} className="mb-8">
-            <Col xs={24} lg={12}>
-              <Card
-                title={
-                  <Space>
-                    <span className="text-blue-600">🏆</span>
-                    <span>Top sản phẩm bán chạy</span>
-                  </Space>
-                }
-                className="shadow-lg hover:shadow-xl transition-shadow"
-              >
-                <Row gutter={16}>
-                  <Col span={12}>
-                    <Table
-                      dataSource={topProducts}
-                      columns={[
-                        { title: "Sản phẩm", dataIndex: "productName", key: "productName" },
-                        { title: "Đã bán", dataIndex: "totalSold", key: "totalSold", render: (val) => val.toLocaleString() },
-                      ]}
-                      rowKey="productName"
-                      pagination={false}
-                      size="small"
+          {/* TOP BÁN NHIỀU NHẤT - HÀNG RIÊNG */}
+          <Card
+            title={
+              <div className="flex items-center">
+                <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center mr-3">
+                  <span className="text-blue-600 text-xl">🔥</span>
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-800">Top sản phẩm bán chạy</h2>
+                  <p className="text-gray-500 text-sm">5 sản phẩm có doanh số cao nhất</p>
+                </div>
+              </div>
+            }
+            className="shadow-lg hover:shadow-xl transition-shadow mb-8"
+          >
+            <Row gutter={16}>
+              <Col span={12}>
+                <Table
+                  dataSource={topProducts}
+                  columns={topProductsColumns}
+                  rowKey="productId"
+                  pagination={false}
+                  size="middle"
+                  scroll={{ y: 320 }}
+                />
+              </Col>
+              <Col span={12}>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart data={topProducts} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis type="number" hide />
+                    <YAxis 
+                      dataKey="productName" 
+                      type="category" 
+                      width={130} 
+                      tick={{ fontSize: 12 }}
+                      tickFormatter={(value) => value.length > 20 ? `${value.substring(0, 20)}...` : value}
                     />
-                  </Col>
-                  <Col span={12}>
-                    <ResponsiveContainer width="100%" height={250}>
-                      <BarChart data={topProducts} layout="vertical" margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                        <XAxis type="number" hide />
-                        <YAxis dataKey="productName" type="category" width={150} />
-                        <Tooltip formatter={(value) => [`${value.toLocaleString()} đơn`, 'Đã bán']} />
-                        <Bar dataKey="totalSold" fill="#1890ff" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </Col>
-                </Row>
-              </Card>
-            </Col>
-            <Col xs={24} lg={12}>
-              <Card
-                title={
-                  <Space>
-                    <span className="text-green-600">💎</span>
-                    <span>Top sản phẩm theo lợi nhuận</span>
-                  </Space>
-                }
-                className="shadow-lg hover:shadow-xl transition-shadow"
-              >
-                <Row gutter={16}>
-                  <Col span={12}>
-                    <Table
-                      dataSource={topProductsByProfit}
-                      columns={[
-                        { title: "Sản phẩm", dataIndex: "productName", key: "productName" },
-                        {
-                          title: "Lợi nhuận",
-                          dataIndex: "totalProfit",
-                          key: "totalProfit",
-                          render: (val) => `${Number(val).toLocaleString("vi-VN")} ₫`,
-                        },
-                      ]}
-                      rowKey="productName"
-                      pagination={false}
-                      size="small"
+                    <Tooltip 
+                      formatter={(value) => [`${Number(value).toLocaleString()} cái`, 'Đã bán']}
+                      labelFormatter={(label) => `Sản phẩm: ${label}`}
                     />
-                  </Col>
-                  <Col span={12}>
-                    <ResponsiveContainer width="100%" height={250}>
-                      <BarChart data={topProductsByProfit} layout="vertical" margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
-                        <XAxis type="number" hide />
-                        <YAxis dataKey="productName" type="category" width={150} />
-                        <Tooltip formatter={(value) => [`${value.toLocaleString("vi-VN")} ₫`, 'Lợi nhuận']} />
-                        <Bar dataKey="totalProfit" fill="#52c41a" radius={[4, 4, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </Col>
-                </Row>
-              </Card>
-            </Col>
-          </Row>
+                    <Bar 
+                      dataKey="totalSold" 
+                      fill="#1890ff" 
+                      radius={[0, 4, 4, 0]}
+                      animationDuration={1500}
+                    >
+                      {topProducts.map((entry, index) => (
+                        <Cell 
+                          key={`cell-${index}`} 
+                          fill={index === 0 ? '#096dd9' : index === 1 ? '#1890ff' : index === 2 ? '#69c0ff' : '#91d5ff'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </Col>
+            </Row>
+          </Card>
+
+          {/* TOP BÁN ÍT NHẤT - HÀNG RIÊNG */}
+          <Card
+            title={
+              <div className="flex items-center">
+                <div className="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center mr-3">
+                  <span className="text-red-600 text-xl">📉</span>
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-800">Sản phẩm bán ít nhất</h2>
+                  <p className="text-gray-500 text-sm">5 sản phẩm có doanh số thấp nhất</p>
+                </div>
+              </div>
+            }
+            className="shadow-lg hover:shadow-xl transition-shadow mb-8"
+          >
+            <Row gutter={16}>
+              <Col span={12}>
+                <Table
+                  dataSource={worstProducts}
+                  columns={worstProductsColumns}
+                  rowKey="productId"
+                  pagination={false}
+                  size="middle"
+                  scroll={{ y: 320 }}
+                />
+              </Col>
+              <Col span={12}>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart data={worstProducts} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis type="number" hide />
+                    <YAxis 
+                      dataKey="productName" 
+                      type="category" 
+                      width={130} 
+                      tick={{ fontSize: 12 }}
+                      tickFormatter={(value) => value.length > 20 ? `${value.substring(0, 20)}...` : value}
+                    />
+                    <Tooltip 
+                      formatter={(value) => [`${Number(value).toLocaleString()} cái`, 'Đã bán']}
+                      labelFormatter={(label) => `Sản phẩm: ${label}`}
+                    />
+                    <Bar 
+                      dataKey="totalSold" 
+                      fill="#ff4d4f" 
+                      radius={[0, 4, 4, 0]}
+                      animationDuration={1500}
+                    >
+                      {worstProducts.map((entry, index) => (
+                        <Cell 
+                          key={`cell-${index}`} 
+                          fill={index === 0 ? '#cf1322' : index === 1 ? '#ff4d4f' : index === 2 ? '#ff7875' : '#ffa39e'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </Col>
+            </Row>
+          </Card>
+
+          {/* TOP THEO LỢI NHUẬN - HÀNG RIÊNG */}
+          <Card
+            title={
+              <div className="flex items-center">
+                <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center mr-3">
+                  <span className="text-green-600 text-xl">💎</span>
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-gray-800">Top sản phẩm theo lợi nhuận</h2>
+                  <p className="text-gray-500 text-sm">5 sản phẩm có lợi nhuận cao nhất</p>
+                </div>
+              </div>
+            }
+            className="shadow-lg hover:shadow-xl transition-shadow mb-8"
+          >
+            <Row gutter={16}>
+              <Col span={12}>
+                <Table
+                  dataSource={topProductsByProfit}
+                  columns={profitProductsColumns}
+                  rowKey="productName"
+                  pagination={false}
+                  size="middle"
+                  scroll={{ y: 320 }}
+                />
+              </Col>
+              <Col span={12}>
+                <ResponsiveContainer width="100%" height={320}>
+                  <BarChart data={topProductsByProfit} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                    <XAxis 
+                      type="number" 
+                      tickFormatter={(value) => `${(value/1000000).toFixed(0)}M`}
+                    />
+                    <YAxis 
+                      dataKey="productName" 
+                      type="category" 
+                      width={130} 
+                      tick={{ fontSize: 12 }}
+                      tickFormatter={(value) => value.length > 20 ? `${value.substring(0, 20)}...` : value}
+                    />
+                    <Tooltip 
+                      formatter={(value) => [`${Number(value).toLocaleString("vi-VN")} ₫`, 'Lợi nhuận']}
+                      labelFormatter={(label) => `Sản phẩm: ${label}`}
+                    />
+                    <Bar 
+                      dataKey="totalProfit" 
+                      fill="#52c41a" 
+                      radius={[0, 4, 4, 0]}
+                      animationDuration={1500}
+                    >
+                      {topProductsByProfit.map((entry, index) => (
+                        <Cell 
+                          key={`cell-${index}`} 
+                          fill={index === 0 ? '#389e0d' : index === 1 ? '#52c41a' : index === 2 ? '#73d13d' : '#95de64'}
+                        />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </Col>
+            </Row>
+          </Card>
 
           {/* User mới */}
           <Card

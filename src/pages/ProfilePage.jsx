@@ -116,6 +116,36 @@ const ProfilePage = () => {
     return map[status] || status || '';
   };
 
+  // Trong ProfilePage.jsx, thêm hàm này vào sau các hàm khác
+const handleCancelOrder = async (orderId) => {
+  Modal.confirm({
+    title: 'Xác nhận hủy đơn hàng',
+    content: 'Bạn có chắc chắn muốn hủy đơn hàng này?',
+    okText: 'Có, hủy đơn',
+    cancelText: 'Không',
+    okType: 'danger',
+    onOk: async () => {
+      try {
+        setLoading(true);
+        const res = await orderService.cancelOrder(orderId);
+        message.success('Hủy đơn hàng thành công!');
+        
+        // Cập nhật lại danh sách đơn hàng
+        loadProfileData();
+        
+        // Nếu đang xem chi tiết đơn hàng bị hủy, đóng modal
+        if (currentOrder && currentOrder.orderId === orderId) {
+          setOrderModalVisible(false);
+        }
+      } catch (error) {
+        message.error('Không thể hủy đơn hàng: ' + (error?.message || 'Vui lòng thử lại'));
+      } finally {
+        setLoading(false);
+      }
+    },
+  });
+};
+
   const getPaymentMethodDisplay = (method) => {
     const map = { COD: 'Thanh toán khi nhận hàng (COD)', SEPAY: 'Thanh toán qua Vietin Bank (SEPAY)' };
     return map[method] || method || '';
@@ -237,27 +267,70 @@ const ProfilePage = () => {
     }
   };
   const orderColumns = [
-    { title: 'Mã đơn', dataIndex: 'orderId', key: 'orderId' },
-    { title: 'Ngày đặt', dataIndex: 'orderDate', key: 'orderDate', render: (date) => date ? dayjs(date).format('DD/MM/YYYY') : '' },
-    { title: 'Trạng thái', dataIndex: 'status', key: 'status', render: (status) => <Tag color="blue">{getVietnameseStatus(status)}</Tag> },
-    { title: 'Tổng tiền', dataIndex: 'totalAmount', key: 'totalAmount', render: (amount) => amount ? `${amount.toLocaleString()} VNĐ` : '0 VNĐ' },
+  { title: 'Mã đơn', dataIndex: 'orderId', key: 'orderId' },
+  { title: 'Ngày đặt', dataIndex: 'orderDate', key: 'orderDate', render: (date) => date ? dayjs(date).format('DD/MM/YYYY') : '' },
+  { 
+    title: 'Trạng thái', 
+    dataIndex: 'status', 
+    key: 'status', 
+    render: (status) => {
+      let color = 'blue';
+      if (status === 'CANCELED') color = 'red';
+      if (status === 'COMPLETED') color = 'green';
+      if (status === 'PENDING') color = 'orange';
+      return <Tag color={color}>{getVietnameseStatus(status)}</Tag>;
+    }
+  },
+  { title: 'Tổng tiền', dataIndex: 'totalAmount', key: 'totalAmount', render: (amount) => amount ? `${amount.toLocaleString()} VNĐ` : '0 VNĐ' },
 
-    { 
-      title: 'Hành động', 
-      key: 'actions', 
-      render: (_, record) => (
-        <Space>
-          <Button type="link" icon={<EyeOutlined />} onClick={() => handleViewOrder(record.orderId)}>Xem chi tiết</Button>
-          {record.status === 'COMPLETED' && (
-            <Button type="link" icon={<CommentOutlined />} onClick={() => handleReviewOrder(record)} style={{ color: '#52c41a' }}>
-              Đánh giá sản phẩm
+  { 
+    title: 'Hành động', 
+    key: 'actions', 
+    render: (_, record) => (
+      <Space>
+        <Button 
+          type="link" 
+          icon={<EyeOutlined />} 
+          onClick={() => handleViewOrder(record.orderId)}
+        >
+          Xem chi tiết
+        </Button>
+        
+        {/* Nút hủy đơn - chỉ hiển thị cho đơn PENDING */}
+        {record.status === 'PENDING' && (
+          <Popconfirm
+            title="Hủy đơn hàng"
+            description="Bạn có chắc chắn muốn hủy đơn hàng này?"
+            onConfirm={() => handleCancelOrder(record.orderId)}
+            okText="Có, hủy đơn"
+            cancelText="Không"
+            okType="danger"
+          >
+            <Button 
+              type="link" 
+              danger 
+              icon={<DeleteOutlined />}
+            >
+              Hủy đơn
             </Button>
-          )}
-        </Space>
-      ) 
-    },
-  ];
-
+          </Popconfirm>
+        )}
+        
+        {/* Nút đánh giá - chỉ hiển thị cho đơn COMPLETED */}
+        {record.status === 'COMPLETED' && (
+          <Button 
+            type="link" 
+            icon={<CommentOutlined />} 
+            onClick={() => handleReviewOrder(record)} 
+            style={{ color: '#52c41a' }}
+          >
+            Đánh giá sản phẩm
+          </Button>
+        )}
+      </Space>
+    ) 
+  },
+];
   const orderItemColumns = [
     { title: 'Ảnh', dataIndex: 'productImageUrl', key: 'image', width: 80, render: (url) => url ? <Image src={url} width={50} height={50} preview={false} /> : <div style={{ width: 50, height: 50, background: '#f0f0f0', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N/A</div> },
     { title: 'Sản phẩm', dataIndex: 'productName', key: 'productName', render: (text) => <Text strong>{text}</Text> },

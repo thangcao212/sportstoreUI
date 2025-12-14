@@ -1,9 +1,9 @@
 // === THAY THẾ TOÀN BỘ FILE CheckoutPage.jsx ===
-// src/pages/CheckoutPage.jsx (Updated - 2-level address: province → ward direct)
+// src/pages/CheckoutPage.jsx (Final Version - Fixed UI + Coupon Logic)
 import React, { useState, useEffect } from 'react';
-import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography, Divider, Alert, Modal, Tag, Space } from 'antd';
+import { Form, Input, Select, Button, Card, Row, Col, message, Spin, Table, Typography, Divider, Alert, Modal, Tag, Space, Tooltip, Image } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { ShoppingCartOutlined, UserOutlined, EnvironmentOutlined, CreditCardOutlined, HomeOutlined, PhoneOutlined, PlusOutlined, TagOutlined, EyeOutlined } from '@ant-design/icons';
+import { ShoppingCartOutlined, UserOutlined, EnvironmentOutlined, CreditCardOutlined, HomeOutlined, PhoneOutlined, PlusOutlined, TagOutlined, EyeOutlined, InfoCircleOutlined, CheckCircleOutlined, CloseCircleOutlined } from '@ant-design/icons';
 import orderService from '../api/orderService';
 import cartService from '../api/cartService';
 import provinceService from '../api/provinceService';
@@ -27,6 +27,8 @@ const CheckoutPage = () => {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [validCoupons, setValidCoupons] = useState([]);
   const [showCouponModal, setShowCouponModal] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -42,9 +44,16 @@ const CheckoutPage = () => {
         const addressesRes = await userService.getAddresses();
         setAddresses(addressesRes.data || []);
 
-        if (cartRes.data?.totalPrice > 0) {
-          const couponsRes = await couponService.getValidCoupons(cartRes.data.totalPrice);
-          setValidCoupons(couponsRes || []);
+        // Load valid coupons - CHỈ TÍNH TRÊN SẢN PHẨM
+        const itemsTotal = cartRes.data?.totalPrice || 0;
+        if (itemsTotal > 0) {
+          try {
+            const couponsRes = await couponService.getValidCoupons(itemsTotal);
+            setValidCoupons(couponsRes || []);
+          } catch (err) {
+            console.log("Không thể load coupons:", err.message);
+            setValidCoupons([]);
+          }
         }
       } catch (err) {
         message.error(err.message || 'Không thể tải dữ liệu ban đầu');
@@ -64,9 +73,13 @@ const CheckoutPage = () => {
         setWards(res || []);
         const fee = (provinceCode >= 1 && provinceCode <= 10) ? 20000 : 30000;
         setShippingFee(fee);
-        const newTotalForCoupon = cart.totalPrice + fee;
-        const couponsRes = await couponService.getValidCoupons(newTotalForCoupon);
-        setValidCoupons(couponsRes || []);
+        
+        // Khi thay đổi tỉnh, tính lại coupons hợp lệ (chỉ dựa trên giá trị sản phẩm)
+        const itemsTotal = cart.totalPrice;
+        if (itemsTotal > 0) {
+          const couponsRes = await couponService.getValidCoupons(itemsTotal);
+          setValidCoupons(couponsRes || []);
+        }
       } catch (err) {
         message.error(err.message || 'Không thể tải danh sách xã/phường');
       }
@@ -107,35 +120,151 @@ const CheckoutPage = () => {
     }
   };
 
-  const handleApplyCoupon = async (code) => {
+  // Hàm kiểm tra coupon có áp dụng được cho sản phẩm trong giỏ không - PHIÊN BẢN CHI TIẾT
+  const checkCouponApplicability = (coupon, cartItems) => {
+    if (!coupon || !cartItems || cartItems.length === 0) {
+      return false;
+    }
+    
+    // Nếu coupon áp dụng cho tất cả sản phẩm
+    if (coupon.scope === 'ALL_PRODUCTS' || !coupon.scope) {
+      return true;
+    }
+    
+    // Kiểm tra từng sản phẩm trong giỏ
+    for (const item of cartItems) {
+      const product = item.product || item;
+      const productId = product.id;
+      const productCategoryId = product.categoryId || product.category?.id;
+      const productBrandId = product.brandId || product.brand?.id;
+      
+      switch (coupon.scope) {
+        case 'SPECIFIC_PRODUCTS':
+          // Lấy danh sách sản phẩm được áp dụng
+          const applicableProductIds = coupon.applicableProducts?.map(p => p.id) || 
+                                       coupon.productIds || 
+                                       [];
+          
+          if (applicableProductIds.length > 0 && applicableProductIds.includes(productId)) {
+            return true;
+          }
+          break;
+          
+        case 'CATEGORY':
+          if (coupon.categoryId && productCategoryId === coupon.categoryId) {
+            return true;
+          }
+          break;
+          
+        case 'BRAND':
+          if (coupon.brandId && productBrandId === coupon.brandId) {
+            return true;
+          }
+          break;
+          
+        default:
+          return false;
+      }
+    }
+    
+    return false;
+  };
+
+  const handleApplyCoupon = async () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      message.warning('Vui lòng nhập mã giảm giá');
+      return;
+    }
+
     if (appliedCoupon && appliedCoupon.code === code) {
       message.warning('Mã này đã được áp dụng');
       return;
     }
 
+    setApplyingCoupon(true);
     try {
+      // Gọi API apply coupon với tổng giá trị đơn hàng (sản phẩm + shipping)
       const totalForApply = cart.totalPrice + shippingFee;
-      const discount = await couponService.applyCoupon(code, totalForApply);
-
-      // Tìm thông tin đầy đủ của coupon để hiển thị CAP
-      const fullCoupon = validCoupons.find(c => c.code === code) || 
-                        (await couponService.getCouponByCode(code));
-
-      setAppliedCoupon({
-        code,
-        discount,
-        type: fullCoupon.type,
-        discountPercentage: fullCoupon.discountPercentage,
-        discountAmount: fullCoupon.discountAmount,
-        maxDiscountAmount: fullCoupon.maxDiscountAmount,
-        maxApplicableOrderValue: fullCoupon.maxApplicableOrderValue,
+      
+      // Sử dụng couponService.applyCoupon mới
+      const discount = await couponService.applyCoupon({
+        code: code,
+        orderTotal: totalForApply
       });
 
+      // Tìm thông tin đầy đủ của coupon từ danh sách validCoupons
+      let couponInfo = validCoupons.find(c => c.code === code);
+      
+      // Nếu không có trong validCoupons, thử fetch thông tin coupon
+      if (!couponInfo) {
+        try {
+          couponInfo = await couponService.getCouponByCode(code);
+        } catch (err) {
+          console.log("Không thể lấy thông tin coupon:", err.message);
+        }
+      }
+
+      // KIỂM TRA KỸ: coupon có áp dụng được cho sản phẩm trong giỏ không
+      if (couponInfo) {
+        const hasApplicableProduct = checkCouponApplicability(couponInfo, cart.items);
+        
+        if (!hasApplicableProduct) {
+          // Hiển thị thông báo chi tiết tại sao không áp dụng được
+          let reason = '';
+          switch (couponInfo.scope) {
+            case 'SPECIFIC_PRODUCTS':
+              reason = 'Coupon chỉ áp dụng cho sản phẩm cụ thể';
+              break;
+            case 'CATEGORY':
+              reason = 'Coupon chỉ áp dụng cho danh mục sản phẩm';
+              break;
+            case 'BRAND':
+              reason = 'Coupon chỉ áp dụng cho thương hiệu';
+              break;
+            default:
+              reason = 'Coupon không áp dụng cho sản phẩm trong giỏ';
+          }
+          
+          message.warning(`${reason}. Mã ${code} không thể áp dụng.`);
+          setApplyingCoupon(false);
+          return;
+        }
+      }
+
+      // Cập nhật applied coupon
+      const newAppliedCoupon = {
+        code,
+        discount,
+        type: couponInfo?.type || 'FIXED',
+        discountPercentage: couponInfo?.discountPercentage || 0,
+        discountAmount: couponInfo?.discountAmount || 0,
+        maxDiscountAmount: couponInfo?.maxDiscountAmount,
+        maxApplicableOrderValue: couponInfo?.maxApplicableOrderValue,
+        minOrderValue: couponInfo?.minOrderValue || 0,
+        description: couponInfo?.description || '',
+        scope: couponInfo?.scope || 'ALL_PRODUCTS'
+      };
+
+      setAppliedCoupon(newAppliedCoupon);
       setDiscountAmount(discount);
-      form.setFieldsValue({ couponCode: '' });
-      message.success(`Đã áp dụng mã ${code} thành công!`);
+      setCouponInput('');
+      
+      message.success(`✅ Đã áp dụng mã ${code} thành công! Giảm ${discount.toLocaleString()}₫`);
     } catch (err) {
-      message.error(err.message || 'Mã giảm giá không hợp lệ hoặc đã hết lượt sử dụng');
+      console.error("Lỗi áp dụng coupon:", err);
+      const errorMsg = err.response?.data?.message || err.message || 'Mã giảm giá không hợp lệ';
+      message.error(errorMsg);
+      
+      // Xử lý các loại lỗi cụ thể
+      if (errorMsg.includes('Đơn hàng phải từ')) {
+        const minAmount = errorMsg.match(/\d+/)?.[0];
+        if (minAmount) {
+          message.info(`Coupon yêu cầu đơn hàng tối thiểu ${parseInt(minAmount).toLocaleString()}₫`);
+        }
+      }
+    } finally {
+      setApplyingCoupon(false);
     }
   };
 
@@ -143,7 +272,7 @@ const CheckoutPage = () => {
     if (appliedCoupon) {
       setAppliedCoupon(null);
       setDiscountAmount(0);
-      message.info(`Đã bỏ ${appliedCoupon.code}`);
+      message.info(`Đã bỏ mã ${appliedCoupon.code}`);
     }
   };
 
@@ -152,20 +281,20 @@ const CheckoutPage = () => {
   };
 
   const handleSelectCoupon = (coupon) => {
-    form.setFieldsValue({ couponCode: coupon.code });
+    setCouponInput(coupon.code);
     setShowCouponModal(false);
-    handleApplyCoupon(coupon.code);
+    // Không apply ngay, để user nhấn nút Apply
   };
 
   const handleSubmit = async (values) => {
-  if (cart.items.length === 0) {
-    message.error('Giỏ hàng trống, vui lòng thêm sản phẩm trước khi đặt hàng');
-    return;
-  }
+    if (cart.items.length === 0) {
+      message.error('Giỏ hàng trống, vui lòng thêm sản phẩm trước khi đặt hàng');
+      return;
+    }
 
-  setLoading(true);
-  try {
-    // XÂY DỰNG PAYLOAD THÔNG MINH
+    setLoading(true);
+    
+    // XÂY DỰNG PAYLOAD THÔNG MINH (đặt ở đây để cả catch có thể dùng)
     const payload = {
       recipientName: values.recipientName,
       phone: values.phone,
@@ -186,82 +315,194 @@ const CheckoutPage = () => {
       payload.wardCode = values.wardCode;
     }
 
-    console.log("Gửi order payload:", payload); // CHECK LOG NÀY TRONG F12 → PHẢI CHỈ CÓ addressId HOẶC 3 field kia
+    try {
+      console.log("Gửi order payload:", payload);
 
-    const res = await orderService.createOrderFromCart(payload);
+      const res = await orderService.createOrderFromCart(payload);
 
-    const orderId = res.orderId || res.data?.orderId;
+      const orderId = res.orderId || res.data?.orderId;
 
-    if (values.paymentMethod === 'COD') {
-      message.success('Đặt hàng COD thành công! Chờ giao hàng để thanh toán.');
-      navigate(`/order-confirmation/${orderId}`);
-    } else if (values.paymentMethod === 'SEPAY') {
-      message.info('Đã tạo đơn hàng. Vui lòng thanh toán qua chuyển khoản.');
-      navigate(`/payment/${orderId}`);
+      if (values.paymentMethod === 'COD') {
+        message.success('Đặt hàng COD thành công! Chờ giao hàng để thanh toán.');
+        navigate(`/order-confirmation/${orderId}`);
+      } else if (values.paymentMethod === 'SEPAY') {
+        message.info('Đã tạo đơn hàng. Vui lòng thanh toán qua chuyển khoản.');
+        navigate(`/payment/${orderId}`);
+      }
+    } catch (err) {
+      console.error("Lỗi đặt hàng:", err);
+      
+      // Xử lý lỗi coupon không hợp lệ (nhưng vẫn cho tạo đơn)
+      if (err.message?.includes('Coupon không hợp lệ') || 
+          err.message?.includes('coupon không hợp lệ') ||
+          err.response?.data?.message?.includes('Coupon') ||
+          err.response?.data?.message?.includes('coupon')) {
+        message.warning('Coupon không hợp lệ, đơn hàng sẽ được tạo không có giảm giá');
+        
+        // Thử tạo đơn lại mà không có coupon
+        try {
+          const payloadWithoutCoupon = { ...payload, couponCode: null };
+          const res = await orderService.createOrderFromCart(payloadWithoutCoupon);
+          const orderId = res.orderId || res.data?.orderId;
+          
+          if (payload.paymentMethod === 'COD') {
+            message.success('Đặt hàng COD thành công! (Không có giảm giá)');
+            navigate(`/order-confirmation/${orderId}`);
+          } else if (payload.paymentMethod === 'SEPAY') {
+            message.info('Đã tạo đơn hàng. Vui lòng thanh toán qua chuyển khoản.');
+            navigate(`/payment/${orderId}`);
+          }
+        } catch (retryErr) {
+          console.error("Lỗi retry:", retryErr);
+          message.error('Không thể tạo đơn hàng: ' + (retryErr.message || 'Lỗi hệ thống'));
+        }
+      } else {
+        message.error(err?.response?.data?.message || err?.message || 'Không thể tạo đơn hàng');
+      }
+    } finally {
+      setLoading(false);
     }
-  } catch (err) {
-    console.error("Lỗi đặt hàng:", err);
-    message.error(err?.message || 'Không thể tạo đơn hàng');
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
+  // Cột hiển thị sản phẩm với ảnh và tên đẹp hơn
   const columns = [
     {
       title: 'Sản phẩm',
-      dataIndex: 'productName',
-      render: (text) => <Text strong>{text}</Text>,
+      key: 'product',
+      width: 250,
+      render: (_, record) => (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+          <Image
+            src={record.productImageUrl || '/images/default-product.jpg'}
+            alt={record.productName}
+            width={60}
+            height={60}
+            style={{
+              borderRadius: 6,
+              objectFit: 'cover',
+              border: '1px solid #f0f0f0',
+              flexShrink: 0
+            }}
+            preview={false}
+            fallback="/images/default-product.jpg"
+          />
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <Text 
+              strong 
+              style={{ 
+                fontSize: '14px',
+                lineHeight: 1.4,
+                display: '-webkit-box',
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: 'vertical',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}
+            >
+              {record.productName}
+            </Text>
+            {record.size && (
+              <Tag color="blue" style={{ marginTop: 4, alignSelf: 'flex-start' }}>
+                Size: {record.size}
+              </Tag>
+            )}
+          </div>
+        </div>
+      ),
     },
     {
-      title: 'Số lượng',
+      title: 'SL',
       dataIndex: 'quantity',
-      width: 80,
+      width: 60,
+      align: 'center',
+      render: (quantity) => (
+        <Text strong style={{ fontSize: '15px' }}>×{quantity}</Text>
+      ),
     },
     {
-      title: 'Size',
-      dataIndex: 'size',
-      width: 80,
-    },
-    {
-      title: 'Giá',
+      title: 'Đơn giá',
       dataIndex: 'price',
-      render: (value) => <Text type="secondary">{value.toLocaleString()} đ</Text>,
       width: 100,
+      align: 'right',
+      render: (price) => (
+        <Text type="secondary" style={{ fontSize: '13px' }}>
+          {price?.toLocaleString()}₫
+        </Text>
+      ),
     },
     {
       title: 'Thành tiền',
       dataIndex: 'itemTotalPrice',
-      render: (value) => <Text strong>{value.toLocaleString()} đ</Text>,
       width: 120,
+      align: 'right',
+      render: (price) => (
+        <Text strong style={{ color: '#ff4d4f', fontSize: '14px' }}>
+          {price?.toLocaleString()}₫
+        </Text>
+      ),
     },
   ];
 
-  // Cột coupon modal với hiển thị đẹp hơn
+  // Cột coupon modal với hiển thị chi tiết phạm vi
   const couponColumns = [
     { 
       title: 'Mã', 
       dataIndex: 'code', 
       key: 'code',
-      render: (code) => <Tag color="volcano" style={{ fontWeight: 'bold' }}>{code}</Tag>
+      width: 100,
+      render: (code) => (
+        <Tag color="volcano" style={{ fontWeight: 'bold', fontSize: '13px', padding: '2px 6px' }}>
+          {code}
+        </Tag>
+      )
     },
     { 
       title: 'Mô tả', 
       dataIndex: 'description', 
       key: 'description',
+      width: 180,
       ellipsis: true,
+      render: (text) => text || '—'
+    },
+    {
+      title: 'Phạm vi',
+      dataIndex: 'scope',
+      key: 'scope',
+      width: 120,
+      render: (scope) => {
+        const scopeText = {
+          ALL_PRODUCTS: 'Tất cả',
+          SPECIFIC_PRODUCTS: 'SP cụ thể',
+          CATEGORY: 'Danh mục',
+          BRAND: 'Thương hiệu'
+        }[scope] || scope;
+        
+        const scopeColor = {
+          ALL_PRODUCTS: 'blue',
+          SPECIFIC_PRODUCTS: 'green',
+          CATEGORY: 'purple',
+          BRAND: 'orange'
+        }[scope] || 'default';
+        
+        return (
+          <Tag color={scopeColor} style={{ fontSize: '12px', padding: '2px 6px' }}>
+            {scopeText}
+          </Tag>
+        );
+      }
     },
     {
       title: 'Giảm giá',
       key: 'discount',
-      width: 220,
+      width: 150,
       render: (_, record) => {
         if (record.type === 'FIXED') {
           return (
-            <div>
-              <Tag color="green" style={{ fontSize: '14px', padding: '4px 8px' }}>
-                Giảm {record.discountAmount?.toLocaleString()}₫
+            <div style={{ textAlign: 'center' }}>
+              <Tag color="green" style={{ fontSize: '12px', padding: '2px 6px', marginBottom: 4 }}>
+                {record.discountAmount?.toLocaleString()}₫
               </Tag>
+              <div style={{ fontSize: '11px', color: '#8c8c8c' }}>Giảm cố định</div>
             </div>
           );
         }
@@ -269,19 +510,14 @@ const CheckoutPage = () => {
         // PERCENTAGE + có CAP
         return (
           <div>
-            <Tag color="red" style={{ fontSize: '14px', padding: '4px 8px' }}>
-              Giảm {record.discountPercentage}%
-            </Tag>
+            <div style={{ textAlign: 'center', marginBottom: 4 }}>
+              <Tag color="red" style={{ fontSize: '12px', padding: '2px 6px' }}>
+                {record.discountPercentage}%
+              </Tag>
+            </div>
             {record.maxDiscountAmount && (
-              <div style={{ marginTop: 4 }}>
-                <Tag color="orange">
-                  Tối đa {record.maxDiscountAmount.toLocaleString()}₫
-                </Tag>
-              </div>
-            )}
-            {record.maxApplicableOrderValue && (
-              <div style={{ marginTop: 4, fontSize: '12px', color: '#666' }}>
-                Chỉ áp dụng cho đơn ≤ {record.maxApplicableOrderValue.toLocaleString()}₫
+              <div style={{ fontSize: '11px', color: '#fa8c16' }}>
+                ≤ {record.maxDiscountAmount.toLocaleString()}₫
               </div>
             )}
           </div>
@@ -291,25 +527,70 @@ const CheckoutPage = () => {
     {
       title: 'Đơn tối thiểu',
       dataIndex: 'minOrderValue',
-      render: (v) => <Text type="secondary">{v?.toLocaleString()}₫</Text>,
+      width: 100,
+      align: 'right',
+      render: (v) => (
+        <div>
+          <Text type="secondary" style={{ fontSize: '12px' }}>
+            {v ? `${(v/1000).toFixed(0)}k` : '0'}₫
+          </Text>
+        </div>
+      ),
+    },
+    {
+      title: 'Kiểm tra',
+      key: 'check',
+      width: 120,
+      render: (_, record) => {
+        const isApplicable = checkCouponApplicability(record, cart.items);
+        return (
+          <div style={{ textAlign: 'center' }}>
+            <Tag 
+              color={isApplicable ? "success" : "error"} 
+              icon={isApplicable ? <CheckCircleOutlined /> : <CloseCircleOutlined />}
+              style={{ fontSize: '11px', padding: '2px 6px' }}
+            >
+              {isApplicable ? "Áp dụng được" : "Không áp dụng"}
+            </Tag>
+            {!isApplicable && record.scope !== 'ALL_PRODUCTS' && (
+              <div style={{ fontSize: '10px', color: '#ff4d4f', marginTop: 2 }}>
+                Không có SP phù hợp
+              </div>
+            )}
+          </div>
+        );
+      }
     },
     {
       title: 'Hành động',
       key: 'action',
-      render: (_, record) => (
-        <Button 
-          type="primary" 
-          size="small" 
-          onClick={() => handleSelectCoupon(record)}
-          disabled={appliedCoupon?.code === record.code}
-        >
-          {appliedCoupon?.code === record.code ? 'Đã áp dụng' : 'Áp dụng'}
-        </Button>
-      ),
+      width: 100,
+      render: (_, record) => {
+        const isApplicable = checkCouponApplicability(record, cart.items);
+        return (
+          <Button 
+            type={appliedCoupon?.code === record.code ? 'default' : 'primary'}
+            size="small" 
+            onClick={() => handleSelectCoupon(record)}
+            icon={appliedCoupon?.code === record.code ? <CheckCircleOutlined /> : null}
+            disabled={!isApplicable}
+            style={{ fontSize: '12px', padding: '2px 8px' }}
+            title={!isApplicable ? "Coupon không áp dụng được cho sản phẩm trong giỏ" : ""}
+          >
+            {appliedCoupon?.code === record.code ? 'Đã chọn' : 'Chọn'}
+          </Button>
+        );
+      },
     },
   ];
 
-  const previewTotal = Math.max(0, cart.totalPrice + shippingFee - discountAmount);
+  // Tính toán tổng tiền (chỉ tính discount trên sản phẩm, không tính trên shipping)
+  const orderTotalBeforeDiscount = cart.totalPrice + shippingFee;
+  const totalAmount = Math.max(0, orderTotalBeforeDiscount - discountAmount);
+
+  // Kiểm tra min order value của coupon
+  const isCouponMinOrderMet = appliedCoupon ? 
+    orderTotalBeforeDiscount >= (appliedCoupon.minOrderValue || 0) : true;
 
   if (loading && provinces.length === 0) {
     return (
@@ -527,7 +808,7 @@ const CheckoutPage = () => {
                       }}
                     >
                       <ShoppingCartOutlined style={{ marginRight: '8px' }} />
-                      Đặt hàng ngay ({previewTotal.toLocaleString()} đ)
+                      Đặt hàng ngay ({totalAmount.toLocaleString()}₫)
                     </Button>
                   </Form.Item>
                 </Form>
@@ -541,6 +822,9 @@ const CheckoutPage = () => {
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                   <ShoppingCartOutlined style={{ marginRight: '8px', color: '#1890ff' }} />
                   <Text strong>Tóm tắt đơn hàng</Text>
+                  <Tag color="blue" style={{ marginLeft: 'auto' }}>
+                    {cart.totalItems || 0} sản phẩm
+                  </Tag>
                 </div>
               } 
               style={{ borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}
@@ -555,60 +839,121 @@ const CheckoutPage = () => {
                 />
               ) : (
                 <>
-                  <Table
-                    rowKey="cartItemId"
-                    dataSource={cart.items}
-                    columns={columns}
-                    pagination={false}
-                    size="small"
-                    style={{ marginBottom: '16px' }}
-                  />
+                  <div style={{ maxHeight: '300px', overflowY: 'auto', marginBottom: '16px' }}>
+                    {cart.items.map((item) => (
+                      <div 
+                        key={item.cartItemId || item.id} 
+                        style={{ 
+                          display: 'flex', 
+                          alignItems: 'flex-start', 
+                          padding: '12px 0',
+                          borderBottom: '1px solid #f0f0f0'
+                        }}
+                      >
+                        <Image
+                          src={item.productImageUrl || '/images/default-product.jpg'}
+                          alt={item.productName}
+                          width={60}
+                          height={60}
+                          style={{
+                            borderRadius: 6,
+                            objectFit: 'cover',
+                            border: '1px solid #f0f0f0',
+                            flexShrink: 0
+                          }}
+                          preview={false}
+                        />
+                        <div style={{ marginLeft: '12px', flex: 1 }}>
+                          <Text 
+                            strong 
+                            style={{ 
+                              fontSize: '14px',
+                              lineHeight: 1.4,
+                              display: 'block',
+                              marginBottom: '4px'
+                            }}
+                          >
+                            {item.productName}
+                          </Text>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <Space size={4}>
+                              <Tag color="blue" style={{ fontSize: '11px', padding: '1px 4px' }}>
+                                SL: {item.quantity}
+                              </Tag>
+                              {item.size && (
+                                <Tag color="green" style={{ fontSize: '11px', padding: '1px 4px' }}>
+                                  Size: {item.size}
+                                </Tag>
+                              )}
+                            </Space>
+                            <div style={{ textAlign: 'right' }}>
+                              <Text strong style={{ color: '#ff4d4f', fontSize: '14px' }}>
+                                {(item.price * item.quantity).toLocaleString()}₫
+                              </Text>
+                              <div style={{ fontSize: '11px', color: '#8c8c8c' }}>
+                                {item.price?.toLocaleString()}₫ × {item.quantity}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
                   <Divider style={{ margin: '16px 0' }} />
 
+                  {/* Phần Coupon */}
                   <div style={{ marginBottom: 16 }}>
-                    <Text strong>Mã giảm giá <TagOutlined style={{ marginLeft: 4 }} /></Text>
-                    <Form.Item name="couponCode" style={{ marginBottom: 8 }}>
-                      <Input 
-                        placeholder="Nhập mã giảm giá" 
-                        prefix={<TagOutlined />} 
-                        style={{ flex: 1 }}
-                      />
-                    </Form.Item>
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <Button 
-                        type="primary" 
-                        onClick={() => {
-                          const code = form.getFieldValue('couponCode');
-                          if (code) {
-                            handleApplyCoupon(code);
-                          } else {
-                            message.warning('Vui lòng nhập mã giảm giá');
-                          }
-                        }}
-                        loading={loading}
-                      >
-                        Áp dụng mã
-                      </Button>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                      <Text strong>
+                        <TagOutlined style={{ marginRight: 4 }} />
+                        Mã giảm giá
+                      </Text>
                       <Button 
                         icon={<EyeOutlined />} 
                         onClick={handleViewCoupons}
-                        type="dashed"
-                        size="middle"
+                        type="link"
+                        size="small"
                       >
-                        Xem mã
+                        Xem mã khả dụng
+                      </Button>
+                    </div>
+                    
+                    <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                      <Input 
+                        placeholder="Nhập mã giảm giá" 
+                        prefix={<TagOutlined />} 
+                        value={couponInput}
+                        onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                        onPressEnter={handleApplyCoupon}
+                        style={{ flex: 1 }}
+                        size="middle"
+                      />
+                      <Button 
+                        type="primary" 
+                        onClick={handleApplyCoupon}
+                        loading={applyingCoupon}
+                      >
+                        Áp dụng
                       </Button>
                     </div>
 
-                    {/* Hiển thị coupon đã áp dụng với thông tin đầy đủ */}
+                    {/* Hiển thị coupon đã áp dụng */}
                     {appliedCoupon && (
-                      <div style={{ marginTop: 12, padding: '12px', backgroundColor: '#f6ffed', border: '1px solid #b7eb8f', borderRadius: '8px' }}>
+                      <div style={{ 
+                        marginTop: 12, 
+                        padding: '12px', 
+                        backgroundColor: isCouponMinOrderMet ? '#f6ffed' : '#fff2e8',
+                        border: isCouponMinOrderMet ? '1px solid #b7eb8f' : '1px solid #ffd591',
+                        borderRadius: '8px' 
+                      }}>
                         <Space direction="vertical" style={{ width: '100%' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <Space>
-                              <Tag color="green" icon={<TagOutlined />}>
-                                ĐÃ ÁP DỤNG
+                              <Tag color={isCouponMinOrderMet ? "green" : "orange"} icon={<TagOutlined />}>
+                                {isCouponMinOrderMet ? 'ĐÃ ÁP DỤNG' : 'CHƯA ĐỦ ĐK'}
                               </Tag>
-                              <Text strong style={{ fontSize: '16px', color: '#52c41a' }}>
+                              <Text strong style={{ fontSize: '15px', color: isCouponMinOrderMet ? '#52c41a' : '#fa8c16' }}>
                                 {appliedCoupon.code}
                               </Text>
                             </Space>
@@ -617,25 +962,52 @@ const CheckoutPage = () => {
                             </Button>
                           </div>
 
+                          {/* Hiển thị thông báo nếu chưa đủ điều kiện */}
+                          {!isCouponMinOrderMet && appliedCoupon.minOrderValue && (
+                            <Alert
+                              message={`Cần đơn hàng tối thiểu ${appliedCoupon.minOrderValue.toLocaleString()}₫`}
+                              type="warning"
+                              showIcon
+                              style={{ marginBottom: 8, fontSize: '12px' }}
+                            />
+                          )}
+
                           {/* Hiển thị chi tiết giảm giá */}
-                          {appliedCoupon.type === 'FIXED' ? (
-                            <Text strong style={{ color: '#52c41a', fontSize: '18px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div>
+                              {appliedCoupon.type === 'FIXED' ? (
+                                <Text strong style={{ fontSize: '16px' }}>
+                                  Giảm {appliedCoupon.discountAmount?.toLocaleString()}₫
+                                </Text>
+                              ) : (
+                                <div>
+                                  <Text strong style={{ fontSize: '16px' }}>
+                                    Giảm {appliedCoupon.discountPercentage}%
+                                  </Text>
+                                  {appliedCoupon.maxDiscountAmount && (
+                                    <div style={{ fontSize: '12px', color: '#fa8c16', marginTop: 2 }}>
+                                      Tối đa: {appliedCoupon.maxDiscountAmount.toLocaleString()}₫
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            <Text strong style={{ color: isCouponMinOrderMet ? '#52c41a' : '#fa8c16', fontSize: '18px' }}>
                               -{appliedCoupon.discount?.toLocaleString()}₫
                             </Text>
-                          ) : (
-                            <div>
-                              <Text strong style={{ color: '#52c41a', fontSize: '18px' }}>
-                                -{appliedCoupon.discount?.toLocaleString()}₫
-                              </Text>
-                              <div style={{ fontSize: '13px', color: '#666', marginTop: 4 }}>
-                                Giảm {appliedCoupon.discountPercentage}% 
-                                {appliedCoupon.maxDiscountAmount && 
-                                  ` • Tối đa ${appliedCoupon.maxDiscountAmount.toLocaleString()}₫`
-                                }
-                                {appliedCoupon.maxApplicableOrderValue && 
-                                  ` • Chỉ áp dụng cho đơn ≤ ${appliedCoupon.maxApplicableOrderValue.toLocaleString()}₫`
-                                }
-                              </div>
+                          </div>
+                          
+                          {/* Mô tả coupon */}
+                          {appliedCoupon.description && (
+                            <div style={{ 
+                              fontSize: '12px', 
+                              color: '#8c8c8c', 
+                              fontStyle: 'italic',
+                              marginTop: 4,
+                              borderTop: '1px dashed #f0f0f0',
+                              paddingTop: 4
+                            }}>
+                              {appliedCoupon.description}
                             </div>
                           )}
                         </Space>
@@ -644,26 +1016,40 @@ const CheckoutPage = () => {
                   </div>
 
                   <div style={{ textAlign: 'right' }}>
-                    <div style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
-                      <Text>Tạm tính (items):</Text>
-                      <Text strong>{cart.totalPrice.toLocaleString()} đ</Text>
+                    <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between' }}>
+                      <Text>Tạm tính sản phẩm:</Text>
+                      <Text strong>{cart.totalPrice.toLocaleString()}₫</Text>
                     </div>
-                    <div style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between' }}>
-                      <Text>Phí ship:</Text>
-                      <Text strong>{shippingFee.toLocaleString()} đ</Text>
+                    <div style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between' }}>
+                      <Text>Phí vận chuyển:</Text>
+                      <Text strong>{shippingFee.toLocaleString()}₫</Text>
                     </div>
                     {appliedCoupon && (
-                      <div style={{ marginBottom: 4, display: 'flex', justifyContent: 'space-between', color: '#52c41a' }}>
-                        <Text>Giảm {appliedCoupon.code}:</Text>
-                        <Text strong>-{appliedCoupon.discount?.toLocaleString()} đ</Text>
+                      <div style={{ 
+                        marginBottom: 8, 
+                        display: 'flex', 
+                        justifyContent: 'space-between',
+                        color: isCouponMinOrderMet ? '#52c41a' : '#fa8c16'
+                      }}>
+                        <Text>
+                          Giảm {appliedCoupon.code}: 
+                          {!isCouponMinOrderMet && (
+                            <Tooltip title={`Cần đơn hàng tối thiểu ${appliedCoupon.minOrderValue?.toLocaleString()}₫`}>
+                              <InfoCircleOutlined style={{ marginLeft: 4, fontSize: '12px' }} />
+                            </Tooltip>
+                          )}
+                        </Text>
+                        <Text strong>-{appliedCoupon.discount?.toLocaleString()}₫</Text>
                       </div>
                     )}
-                    <Divider style={{ margin: '8px 0' }} />
+                    <Divider style={{ margin: '12px 0' }} />
                     <div style={{ fontSize: '18px', color: '#262626', display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                      <Text>Tổng tiền:</Text>
-                      <span style={{ color: '#ff4d4f' }}>{previewTotal.toLocaleString()} đ</span>
+                      <Text>Tổng thanh toán:</Text>
+                      <span style={{ color: '#ff4d4f', fontSize: '20px' }}>{totalAmount.toLocaleString()}₫</span>
                     </div>
-                    <small style={{ color: '#999', fontSize: '12px' }}>Tổng có thể thay đổi nếu có khuyến mãi khác</small>
+                    <small style={{ color: '#999', fontSize: '11px', display: 'block', marginTop: 4 }}>
+                      *Giảm giá chỉ áp dụng trên giá trị sản phẩm
+                    </small>
                   </div>
                 </>
               )}
@@ -671,20 +1057,56 @@ const CheckoutPage = () => {
           </Col>
         </Row>
 
+        {/* Modal hiển thị mã giảm giá */}
         <Modal
-          title="Mã giảm giá có thể áp dụng"
+          title={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <TagOutlined style={{ color: '#1890ff' }} />
+              <span>Mã giảm giá có thể áp dụng</span>
+              <Tag color="blue" style={{ marginLeft: 'auto' }}>
+                {validCoupons.length} mã
+              </Tag>
+            </div>
+          }
           open={showCouponModal}
           onCancel={() => setShowCouponModal(false)}
-          footer={null}
-          width={800}
+          footer={[
+            <div key="info" style={{ flex: 1, textAlign: 'left', fontSize: '11px', color: '#666' }}>
+              <InfoCircleOutlined style={{ marginRight: 4 }} />
+              Mã chỉ áp dụng được khi có ít nhất 1 sản phẩm phù hợp trong giỏ
+            </div>,
+            <Button key="close" onClick={() => setShowCouponModal(false)}>
+              Đóng
+            </Button>
+          ]}
+          width={950}
         >
-          <Table
-            columns={couponColumns}
-            dataSource={validCoupons}
-            rowKey="id"
-            pagination={false}
-            size="small"
-          />
+          {validCoupons.length === 0 ? (
+            <Alert
+              message="Không có mã giảm giá nào khả dụng"
+              description="Vui lòng kiểm tra lại giá trị đơn hàng hoặc thử lại sau."
+              type="info"
+              showIcon
+            />
+          ) : (
+            <>
+              <Alert
+                message={`Đang có ${cart.items?.length || 0} sản phẩm trong giỏ hàng`}
+                description="Mã sẽ chỉ áp dụng nếu có sản phẩm phù hợp với phạm vi coupon"
+                type="info"
+                showIcon
+                style={{ marginBottom: 16 }}
+              />
+              <Table
+                columns={couponColumns}
+                dataSource={validCoupons}
+                rowKey="id"
+                pagination={{ pageSize: 5 }}
+                size="small"
+                scroll={{ x: 900 }}
+              />
+            </>
+          )}
         </Modal>
       </div>
     </div>
