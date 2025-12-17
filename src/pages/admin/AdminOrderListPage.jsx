@@ -153,9 +153,21 @@ const AdminOrderListPage = () => {
 
   // Tìm kiếm - FIX DATE RANGE
   const handleSearch = (values) => {
-    const { dateRange, minTotalAmount, maxTotalAmount, provinceCode, wardCode, search, emails, status, paymentMethod } = values;
+    const { 
+      orderId, // 👈 Thêm trường orderId
+      dateRange, 
+      minTotalAmount, 
+      maxTotalAmount, 
+      provinceCode, 
+      wardCode, 
+      search, 
+      emails, 
+      status, 
+      paymentMethod 
+    } = values;
 
     const newParams = {
+      orderId: orderId ? Number(orderId) : undefined, // 👈 Thêm vào params
       search: search?.trim(),
       emails,
       status,
@@ -321,7 +333,11 @@ const AdminOrderListPage = () => {
             <Button icon={<ClearOutlined />} onClick={handleResetSearch}>
               Xóa bộ lọc
             </Button>
-            <ExportExcelButton provinces={provinces} currentFilters={searchParams} />
+            <ExportExcelButton 
+              provinces={provinces} 
+              currentFilters={searchParams} 
+              orderId={searchParams.orderId} // 👈 Truyền orderId vào ExportExcelButton
+            />
           </Space>
         }
         style={{ borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.1)" }}
@@ -339,6 +355,17 @@ const AdminOrderListPage = () => {
           >
             <Form form={formSearch} onFinish={handleSearch} layout="vertical">
               <Row gutter={16}>
+                {/* 👈 THÊM TRƯỜNG TÌM KIẾM THEO ID ĐƠN HÀNG */}
+                <Col xs={24} sm={12} lg={6}>
+                  <Form.Item name="orderId" label="ID đơn hàng">
+                    <InputNumber 
+                      min={1}
+                      placeholder="Nhập ID đơn hàng"
+                      style={{ width: '100%' }}
+                    />
+                  </Form.Item>
+                </Col>
+                
                 <Col xs={24} sm={12} lg={6}>
                   <Form.Item name="search" label="Tên khách, SĐT, địa chỉ">
                     <Input placeholder="Nhập từ khóa..." allowClear />

@@ -21,8 +21,6 @@ const couponService = {
     return res.data;
   },
 
- 
-
   getCouponById: async (id) => {
     const res = await api.get(`/api/coupons/${id}`);
     return res.data;
@@ -35,10 +33,45 @@ const couponService = {
     return res.data;
   },
 
-applyCoupon: async (code, totalAmount) => {
-  const res = await api.post("/api/coupons/apply", { code, orderTotal: totalAmount });
-  return res.data;
-},
+  getCouponByCode: async (code) => {
+    try {
+      const res = await api.get(`/api/coupons/code/${code}`);
+      return res.data;
+    } catch (error) {
+      console.log(`Không thể lấy coupon ${code}:`, error.message);
+      return null;
+    }
+  },
+
+  // SỬA LẠI PHƯƠNG THỨC applyCoupon - THÊM cartItems
+  applyCoupon: async (data) => {
+    console.log("📦 [couponService.applyCoupon] Gửi request với data:", data);
+    
+    // Chuẩn bị cartItems từ data.cartItems hoặc tạo empty array
+    const cartItems = data.cartItems || [];
+    
+    // Chuẩn hóa data để đảm bảo đúng format backend mong đợi
+    const requestData = {
+      code: String(data.code || ''),
+      orderTotal: Number(data.orderTotal || data.totalAmount || 0),
+      cartItems: cartItems // THÊM CART ITEMS
+    };
+    
+    console.log("📤 [couponService.applyCoupon] Payload sẽ gửi:", requestData);
+    
+    try {
+      const res = await api.post("/api/coupons/apply", requestData);
+      console.log("✅ [couponService.applyCoupon] Kết quả từ server:", res.data);
+      return res.data;
+    } catch (error) {
+      console.error("❌ [couponService.applyCoupon] Lỗi từ server:", {
+        message: error.message,
+        status: error.response?.status,
+        data: error.response?.data
+      });
+      throw error;
+    }
+  }
 };
 
 export default couponService;

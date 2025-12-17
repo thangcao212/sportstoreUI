@@ -11,7 +11,7 @@ import {
   Space,
   Popconfirm,
   Cascader,
-  Select, // 👈 Added: For brand selection
+  Select,
   message,
   Spin,
   Row,
@@ -24,17 +24,17 @@ import {
   Tag,
   Descriptions,
   Alert,
-  Image, // 👈 Added: Import Image for brand logo
+  Image,
 } from 'antd';
 import { PlusOutlined, DeleteOutlined, SearchOutlined, ReloadOutlined, ClearOutlined, EyeOutlined, EditOutlined, InfoCircleOutlined, ImportOutlined, FileExcelOutlined } from '@ant-design/icons';
 import { debounce } from 'lodash';
 import productService from '../../api/productService';
 import categoryService from '../../api/categoryService';
-import brandService from '../../api/brandService'; // 👈 Added: Import brandService
+import brandService from '../../api/brandService';
 
 const { Title } = Typography;
 const { Panel } = Collapse;
-const { Option } = Select; // 👈 Added: For brand Select
+const { Option } = Select;
 
 const AdminProductListPage = () => {
   const [products, setProducts] = useState([]);
@@ -49,28 +49,30 @@ const AdminProductListPage = () => {
   const [searchForm] = Form.useForm();
 
   const [categories, setCategories] = useState([]);
-  const [brands, setBrands] = useState([]); // 👈 Added: State for brands
+  const [brands, setBrands] = useState([]);
   const [fileList, setFileList] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [imagesToDelete, setImagesToDelete] = useState([]);
   const [sizes, setSizes] = useState([{ size: '', stockQuantity: 0 }]);
-  const [selectedBrand, setSelectedBrand] = useState(null); // 👈 Added: State for selected brand preview
+  const [selectedBrand, setSelectedBrand] = useState(null);
 
   const { Text } = Typography;
 
-  // NEW: States for import Excel
+  // States for import Excel
   const [isImportModalVisible, setIsImportModalVisible] = useState(false);
   const [importError, setImportError] = useState("");
-  const [importFileList, setImportFileList] = useState([]); // Separate fileList for import
-  const [importUploading, setImportUploading] = useState(false); // Separate loading for import
+  const [importFileList, setImportFileList] = useState([]);
+  const [importUploading, setImportUploading] = useState(false);
 
+  // 👈 UPDATED: Add productId to search parameters
   const [searchParams, setSearchParams] = useState({
     searchValue: '',
+    productId: null, // 👈 Added: Search by ID
     categoryId: null,
-    brandId: null, // 👈 Added: Brand filter
+    brandId: null,
     minPrice: null,
     maxPrice: null,
-    minCostPrice: null, // 👈 Added: Cost price filters
+    minCostPrice: null,
     maxCostPrice: null,
     minStock: null,
     maxStock: null,
@@ -97,7 +99,7 @@ const AdminProductListPage = () => {
 
   useEffect(() => {
     fetchCategories();
-    fetchBrands(); // 👈 Added: Fetch brands on mount
+    fetchBrands();
   }, []);
 
   useEffect(() => {
@@ -108,16 +110,18 @@ const AdminProductListPage = () => {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
+      // 👈 UPDATED: Include productId in API params
       const params = {
         page: pagination.current - 1,
         size: pagination.pageSize,
         sort: 'id,asc',
         searchValue: searchParams.searchValue || undefined,
+        productId: searchParams.productId || undefined, // 👈 Added
         categoryId: searchParams.categoryId || undefined,
-        brandId: searchParams.brandId || undefined, // 👈 Added: Pass brandId to API
+        brandId: searchParams.brandId || undefined,
         minPrice: searchParams.minPrice || undefined,
         maxPrice: searchParams.maxPrice || undefined,
-        minCostPrice: searchParams.minCostPrice || undefined, // 👈 Added: Pass cost price filters
+        minCostPrice: searchParams.minCostPrice || undefined,
         maxCostPrice: searchParams.maxCostPrice || undefined,
         minStock: searchParams.minStock || undefined,
         maxStock: searchParams.maxStock || undefined,
@@ -156,20 +160,19 @@ const AdminProductListPage = () => {
     }
   }, []);
 
- // 👈 Thêm function
-const fetchBrands = useCallback(async () => {
-  try {
-    const res = await brandService.getAllBrandsNoPaging(); // Fetch all without paging
-    if (res && Array.isArray(res)) {
-      setBrands(res);
-    } else {
+  const fetchBrands = useCallback(async () => {
+    try {
+      const res = await brandService.getAllBrandsNoPaging();
+      if (res && Array.isArray(res)) {
+        setBrands(res);
+      } else {
+        setBrands([]);
+      }
+    } catch (err) {
+      console.error('Fetch brands error:', err);
       setBrands([]);
     }
-  } catch (err) {
-    console.error('Fetch brands error:', err);
-    setBrands([]);
-  }
-}, []);
+  }, []);
 
   // Tìm đường dẫn danh mục cho sản phẩm
   const findCategoryPath = useCallback((categoryId, allCategories) => {
@@ -192,7 +195,7 @@ const fetchBrands = useCallback(async () => {
     setFileList([]);
     setImagesToDelete([]);
     setSizes([{ size: '', stockQuantity: 0 }]);
-    setSelectedBrand(null); // 👈 Reset selected brand
+    setSelectedBrand(null);
     setIsEditMode(false);
     setEditingProduct(null);
     setModalVisible(true);
@@ -209,12 +212,12 @@ const fetchBrands = useCallback(async () => {
       name: product.name,
       description: product.description,
       price: product.price,
-      costPrice: product.costPrice, // 👈 Added: Set costPrice for edit
+      costPrice: product.costPrice,
       categoryId: categoryPath.length > 0 ? categoryPath : undefined,
-      brandId: product.brandId, // 👈 Added: Set brandId for edit
+      brandId: product.brandId,
     });
 
-    // 👈 Set selected brand for preview
+    // Set selected brand for preview
     if (product.brandId) {
       const brand = brands.find(b => b.id === product.brandId);
       setSelectedBrand(brand || null);
@@ -244,7 +247,7 @@ const fetchBrands = useCallback(async () => {
     setModalVisible(true);
   }, [form, categories, findCategoryPath, brands]);
 
-  // 👈 Added: Handle brand change to update preview
+  // Handle brand change to update preview
   const handleBrandChange = useCallback((value, option) => {
     if (value) {
       const brand = brands.find(b => b.id === value);
@@ -277,7 +280,7 @@ const fetchBrands = useCallback(async () => {
       formData.append('name', values.name);
       formData.append('description', values.description || '');
       formData.append('price', Number(values.price));
-      formData.append('costPrice', Number(values.costPrice)); // 👈 Added: Append costPrice
+      formData.append('costPrice', Number(values.costPrice));
 
       const totalStock = sizes.reduce((sum, item) => sum + (item.stockQuantity || 0), 0);
       formData.append('stockQuantity', totalStock);
@@ -292,7 +295,7 @@ const fetchBrands = useCallback(async () => {
         : values.categoryId;
       formData.append('categoryId', selectedCategoryId);
 
-      // 👈 Added: Append brandId
+      // Append brandId
       if (values.brandId) {
         formData.append('brandId', values.brandId);
       }
@@ -346,16 +349,17 @@ const fetchBrands = useCallback(async () => {
     }
   }, [fileList]);
 
-  // Xử lý tìm kiếm với debounce
+  // 👈 UPDATED: Include productId in search parameters
   const handleSearchChange = useCallback(
     debounce((values) => {
       setSearchParams({
         searchValue: values.searchValue || '',
+        productId: values.productId || null, // 👈 Added
         categoryId: Array.isArray(values.categoryId) ? values.categoryId[values.categoryId.length - 1] : null,
-        brandId: values.brandId || null, // 👈 Added: Set brandId
+        brandId: values.brandId || null,
         minPrice: values.minPrice || null,
         maxPrice: values.maxPrice || null,
-        minCostPrice: values.minCostPrice || null, // 👈 Added: Set cost price filters
+        minCostPrice: values.minCostPrice || null,
         maxCostPrice: values.maxCostPrice || null,
         minStock: values.minStock || null,
         maxStock: values.maxStock || null,
@@ -365,16 +369,17 @@ const fetchBrands = useCallback(async () => {
     [pagination]
   );
 
-  // Xóa bộ lọc tìm kiếm
+  // 👈 UPDATED: Reset productId in search parameters
   const handleResetSearch = useCallback(() => {
     searchForm.resetFields();
     setSearchParams({
       searchValue: '',
+      productId: null, // 👈 Added
       categoryId: null,
-      brandId: null, // 👈 Added: Reset brandId
+      brandId: null,
       minPrice: null,
       maxPrice: null,
-      minCostPrice: null, // 👈 Added: Reset cost price
+      minCostPrice: null,
       maxCostPrice: null,
       minStock: null,
       maxStock: null,
@@ -404,46 +409,44 @@ const fetchBrands = useCallback(async () => {
     });
   }, []);
 
-  // UPDATED: Custom request for Excel import
+  // Custom request for Excel import
   const customImportRequest = useCallback(async ({ file, onSuccess, onError }) => {
     setImportUploading(true);
     try {
-      console.log('Uploading Excel file:', file.name, file.size); // Debug log
+      console.log('Uploading Excel file:', file.name, file.size);
       const res = await productService.importProductsFromExcel(file);
       message.success(`Import thành công ${res?.length || 0} sản phẩm.`);
       setImportError("");
       setIsImportModalVisible(false);
-      setImportFileList([]); // Reset fileList
-      fetchProducts(); // Refresh table
-      onSuccess(); // Mark as success in Antd
+      setImportFileList([]);
+      fetchProducts();
+      onSuccess();
     } catch (err) {
       const errorMsg = err.response?.data?.message || err.message || "Import thất bại";
       setImportError(errorMsg);
       console.error("Import error:", err);
-      onError(err); // Mark as error in Antd
+      onError(err);
     } finally {
       setImportUploading(false);
     }
   }, [fetchProducts]);
 
-  // UPDATED: Import upload props - Use customRequest
+  // Import upload props
   const importUploadProps = {
     name: "file",
     multiple: false,
     accept: ".xlsx,.xls",
-    customRequest: customImportRequest, // Custom upload handler
+    customRequest: customImportRequest,
     maxCount: 1,
     showUploadList: {
       showDownloadIcon: true,
       showRemoveIcon: true,
     },
-    fileList: importFileList, // Controlled with state
-    // Custom remove handler
+    fileList: importFileList,
     onRemove: (file) => {
       setImportFileList((prev) => prev.filter((f) => f.uid !== file.uid));
       return true;
     },
-    // Validate file before upload
     beforeUpload: (file) => {
       const isExcel = file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || 
                       file.type === 'application/vnd.ms-excel';
@@ -456,22 +459,30 @@ const fetchBrands = useCallback(async () => {
         message.error('File phải nhỏ hơn 10MB!');
         return Upload.LIST_IGNORE;
       }
-      return true; // Allow upload
+      return true;
     },
     onChange: ({ fileList: newFileList }) => {
       setImportFileList(newFileList);
     },
   };
 
-  // NEW: Show import modal
+  // Show import modal
   const showImportModal = () => {
     setImportError("");
-    setImportFileList([]); // Reset fileList
+    setImportFileList([]);
     setIsImportModalVisible(true);
   };
 
-  // Cấu hình cột bảng - Compact và responsive
+  // 👈 UPDATED: Add ID column to table
   const columns = [
+    {
+      title: 'ID',
+      dataIndex: 'id',
+      width: 80,
+      align: 'center',
+      sorter: (a, b) => a.id - b.id,
+      render: (id) => <Tag color="blue">#{id}</Tag>,
+    },
     {
       title: 'Tên',
       dataIndex: 'name',
@@ -486,7 +497,6 @@ const fetchBrands = useCallback(async () => {
       width: 150,
       render: (text) => <Tooltip title={text}><span>{text || '—'}</span></Tooltip>,
     },
-    // 👈 Updated: Brand column with logo
     {
       title: 'Thương hiệu',
       dataIndex: 'brandName',
@@ -514,7 +524,6 @@ const fetchBrands = useCallback(async () => {
       align: 'right',
       render: (v) => <Badge status="success" text={`${v?.toLocaleString() || 0} đ`} />,
     },
-    // 👈 Added: Cost price column
     {
       title: 'Giá nhập',
       dataIndex: 'costPrice',
@@ -605,7 +614,7 @@ const fetchBrands = useCallback(async () => {
       const isValidType =
         file.type === 'image/jpeg' ||
         file.type === 'image/png' ||
-        file.type === 'image/webp'; // ✅ Cho phép WebP
+        file.type === 'image/webp';
 
       const isLt2M = file.size / 1024 / 1024 < 2;
 
@@ -649,7 +658,7 @@ const fetchBrands = useCallback(async () => {
                   Thêm sản phẩm
                 </Button>
                 <Button
-                  icon={<ImportOutlined />} // NEW: Import button
+                  icon={<ImportOutlined />}
                   onClick={showImportModal}
                   size="small"
                 >
@@ -678,6 +687,16 @@ const fetchBrands = useCallback(async () => {
                   onFinish={handleSearchChange}
                 >
                   <Row gutter={16}>
+                    {/* 👈 ADDED: Product ID search field */}
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item name="productId" label="ID sản phẩm">
+                        <InputNumber
+                          min={1}
+                          placeholder="Nhập ID sản phẩm"
+                          style={{ width: '100%' }}
+                        />
+                      </Form.Item>
+                    </Col>
                     <Col xs={24} sm={12} lg={6}>
                       <Form.Item name="searchValue" label="Tìm kiếm">
                         <Input placeholder="Tên hoặc mô tả sản phẩm" allowClear prefix={<SearchOutlined />} />
@@ -695,7 +714,6 @@ const fetchBrands = useCallback(async () => {
                         />
                       </Form.Item>
                     </Col>
-                    {/* 👈 Added: Brand filter Select */}
                     <Col xs={24} sm={12} lg={6}>
                       <Form.Item name="brandId" label="Thương hiệu">
                         <Select
@@ -725,6 +743,8 @@ const fetchBrands = useCallback(async () => {
                         </Select>
                       </Form.Item>
                     </Col>
+                  </Row>
+                  <Row gutter={16}>
                     <Col xs={24} sm={12} lg={6}>
                       <Form.Item label="Khoảng giá bán (VNĐ)">
                         <Space.Compact block>
@@ -749,10 +769,7 @@ const fetchBrands = useCallback(async () => {
                         </Space.Compact>
                       </Form.Item>
                     </Col>
-                  </Row>
-                  {/* 👈 Added: New Row for cost price filter */}
-                  <Row gutter={16}>
-                    <Col xs={24} sm={12} lg={12}>
+                    <Col xs={24} sm={12} lg={6}>
                       <Form.Item label="Khoảng giá nhập (VNĐ)">
                         <Space.Compact block>
                           <Form.Item name="minCostPrice" noStyle>
@@ -776,7 +793,7 @@ const fetchBrands = useCallback(async () => {
                         </Space.Compact>
                       </Form.Item>
                     </Col>
-                    <Col xs={24} sm={12} lg={12}>
+                    <Col xs={24} sm={12} lg={6}>
                       <Form.Item label="Tồn kho">
                         <Space.Compact block>
                           <Form.Item name="minStock" noStyle>
@@ -788,17 +805,17 @@ const fetchBrands = useCallback(async () => {
                         </Space.Compact>
                       </Form.Item>
                     </Col>
-                  </Row>
-                  <Row>
-                    <Col span={24}>
-                      <Space>
-                        <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
-                          Tìm kiếm
-                        </Button>
-                        <Button onClick={handleResetSearch} icon={<ClearOutlined />}>
-                          Xóa bộ lọc
-                        </Button>
-                      </Space>
+                    <Col xs={24} sm={12} lg={6}>
+                      <Form.Item label="&nbsp;">
+                        <Space>
+                          <Button type="primary" htmlType="submit" icon={<SearchOutlined />}>
+                            Tìm kiếm
+                          </Button>
+                          <Button onClick={handleResetSearch} icon={<ClearOutlined />}>
+                            Xóa bộ lọc
+                          </Button>
+                        </Space>
+                      </Form.Item>
                     </Col>
                   </Row>
                 </Form>
@@ -823,7 +840,7 @@ const fetchBrands = useCallback(async () => {
                   position: ['bottomCenter'],
                 }}
                 onChange={(p) => setPagination({ current: p.current, pageSize: p.pageSize })}
-                scroll={{ x: 1000, y: 500 }}
+                scroll={{ x: 1100, y: 500 }} // 👈 Increased width for ID column
                 bordered
                 size="small"
                 style={{ borderRadius: 8 }}
@@ -833,7 +850,7 @@ const fetchBrands = useCallback(async () => {
         </Col>
       </Row>
 
-      {/* UPDATED: Import Excel Modal - With customRequest and separate loading */}
+      {/* Import Excel Modal */}
       <Modal
         title={
           <Space>
@@ -845,7 +862,7 @@ const fetchBrands = useCallback(async () => {
         onCancel={() => {
           setIsImportModalVisible(false);
           setImportError("");
-          setImportFileList([]); // Reset on close
+          setImportFileList([]);
         }}
         footer={[
           <Button key="cancel" onClick={() => {
@@ -914,6 +931,18 @@ const fetchBrands = useCallback(async () => {
             onFinish={handleSubmit}
             key={isEditMode ? editingProduct?.id : 'create'}
           >
+            {isEditMode && editingProduct && (
+              <Row gutter={24}>
+                <Col span={24}>
+                  <Alert
+                    message={`Đang chỉnh sửa sản phẩm #${editingProduct.id}`}
+                    type="info"
+                    showIcon
+                    style={{ marginBottom: 16 }}
+                  />
+                </Col>
+              </Row>
+            )}
             <Row gutter={24}>
               <Col span={24}>
                 <Form.Item
@@ -925,7 +954,6 @@ const fetchBrands = useCallback(async () => {
                 </Form.Item>
               </Col>
             </Row>
-            {/* 👈 Updated: Row for price and costPrice */}
             <Row gutter={24}>
               <Col span={12}>
                 <Form.Item
@@ -964,39 +992,38 @@ const fetchBrands = useCallback(async () => {
             </Row>
             <Row gutter={24}>
               <Col span={12}>
-              <Form.Item
-  name="brandId"
-  label="Thương hiệu"
-  rules={[{ required: true, message: 'Vui lòng chọn thương hiệu!' }]}
->
-  <Select
-    placeholder="Chọn thương hiệu"
-    allowClear
-    showSearch
-    onChange={handleBrandChange} // 👈 Added: Handle change for preview
-    filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
-    style={{ width: '100%' }}
-  >
-    {brands.map((brand) => (
-      <Option key={brand.id} value={brand.id} label={brand.name}>
-        <Space size="small">
-          {brand.logoUrl && (
-            <Image
-              src={brand.logoUrl}
-              width={16}
-              height={16}
-              preview={false}
-              fallback="https://via.placeholder.com/16x16?text=?"
-              style={{ borderRadius: '2px' }}
-            />
-          )}
-          <span>{brand.name}</span>
-        </Space>
-      </Option>
-    ))}
-  </Select>
-</Form.Item>
-                {/* 👈 Added: Brand preview below Select */}
+                <Form.Item
+                  name="brandId"
+                  label="Thương hiệu"
+                  rules={[{ required: true, message: 'Vui lòng chọn thương hiệu!' }]}
+                >
+                  <Select
+                    placeholder="Chọn thương hiệu"
+                    allowClear
+                    showSearch
+                    onChange={handleBrandChange}
+                    filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+                    style={{ width: '100%' }}
+                  >
+                    {brands.map((brand) => (
+                      <Option key={brand.id} value={brand.id} label={brand.name}>
+                        <Space size="small">
+                          {brand.logoUrl && (
+                            <Image
+                              src={brand.logoUrl}
+                              width={16}
+                              height={16}
+                              preview={false}
+                              fallback="https://via.placeholder.com/16x16?text=?"
+                              style={{ borderRadius: '2px' }}
+                            />
+                          )}
+                          <span>{brand.name}</span>
+                        </Space>
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
                 {selectedBrand && (
                   <div style={{ marginTop: 8, padding: 8, background: '#f5f5f5', borderRadius: 4 }}>
                     <Space>

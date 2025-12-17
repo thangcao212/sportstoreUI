@@ -180,28 +180,35 @@ const adminOrderService = {
     }
   },
 
-  // Top sản phẩm bán chạy
-  getTopProducts: async (limit = 10) => {
-    try {
-      const res = await api.get("/api/orders/top-products", { params: { limit } });
-      return res.data;
-    } catch (err) {
-      message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
-      throw err;
-    }
-  },
+  // Top sản phẩm bán chạy - hỗ trợ lọc theo năm/tháng
+getTopProducts: async (limit = 10, year = null, month = null) => {
+  try {
+    const params = { limit };
+    if (year) params.year = year;
+    if (month) params.month = month;
 
-  //Tóp sản phẩn bán ít
-  getWorstProducts: async (limit = 10) => {
-    try {
-      const res = await api.get("/api/orders/worst-products", { params: { limit } });
-      return res.data;
-    } catch (err) {
-      message.error(err.response?.data?.message || "Không thể lấy tóp sản phần bán ít");
-      throw err;
-    }
-  },
+    const res = await api.get("/api/orders/top-products", { params });
+    return res.data;
+  } catch (err) {
+    message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán chạy");
+    throw err;
+  }
+},
 
+// Top sản phẩm bán kém - hỗ trợ lọc theo năm/tháng
+getWorstProducts: async (limit = 10, year = null, month = null) => {
+  try {
+    const params = { limit };
+    if (year) params.year = year;
+    if (month) params.month = month;
+
+    const res = await api.get("/api/orders/worst-products", { params });
+    return res.data;
+  } catch (err) {
+    message.error(err.response?.data?.message || "Không thể lấy top sản phẩm bán kém");
+    throw err;
+  }
+},
   // 👈 NEW: Top sản phẩm theo lợi nhuận
   getTopProductsByProfit: async (limit = 5) => {
     try {

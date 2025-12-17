@@ -56,6 +56,10 @@ const AdminDashboardPage = () => {
   const [selectedMonth, setSelectedMonth] = useState(dayjs().month() + 1);
   const [selectedYear, setSelectedYear] = useState(dayjs().year());
 
+  // Filter cho Top/Worst products
+  const [topWorstYear, setTopWorstYear] = useState(dayjs().year());
+  const [topWorstMonth, setTopWorstMonth] = useState(null); // null = toàn bộ năm
+
   // Load dữ liệu
   useEffect(() => {
     loadDailyData(selectedMonth, selectedYear);
@@ -63,14 +67,14 @@ const AdminDashboardPage = () => {
     loadStatusRatio();
     loadMonthlyRevenue(selectedYear);
     loadTopProducts();
+    loadWorstProducts();
     loadDailyProfit(selectedMonth, selectedYear);
     loadWeeklyProfit();
     loadMonthlyProfit(selectedYear);
     loadYearlyProfit(5);
     loadTopProductsByProfit();
-    loadWorstProducts();
     adminOrderService.getSummary().then((res) => setSummary(res.data || res));
-  }, [selectedMonth, selectedYear]);
+  }, [selectedMonth, selectedYear, topWorstMonth, topWorstYear]); // Thêm topWorstMonth và topWorstYear vào dependency
 
   useEffect(() => {
     loadUserData(userMode);
@@ -109,19 +113,23 @@ const AdminDashboardPage = () => {
   };
 
   const loadTopProducts = () => {
-    adminOrderService.getTopProducts(10).then((res) => {
-      const data = res.data || res;
-      console.log('Top products data:', data);
-      setTopProducts(Array.isArray(data) ? data : []);
-    });
+    adminOrderService
+      .getTopProducts(10, topWorstYear, topWorstMonth)
+      .then((res) => {
+        const data = res.data || res;
+        console.log('Top products data:', data);
+        setTopProducts(Array.isArray(data) ? data : []);
+      });
   };
 
   const loadWorstProducts = () => {
-    adminOrderService.getWorstProducts(10).then((res) => {
-      const data = res.data || res;
-      console.log('Worst products data:', data);
-      setWorstProducts(Array.isArray(data) ? data : []);
-    });
+    adminOrderService
+      .getWorstProducts(10, topWorstYear, topWorstMonth)
+      .then((res) => {
+        const data = res.data || res;
+        console.log('Worst products data:', data);
+        setWorstProducts(Array.isArray(data) ? data : []);
+      });
   };
 
   const loadDailyProfit = (month, year) => {
@@ -447,7 +455,7 @@ const AdminDashboardPage = () => {
                 />
               </Card>
             </Col>
-            <Col xs={24} sm={12} md={6} lg={6}>
+            {/* <Col xs={24} sm={12} md={6} lg={6}>
               <Card className="shadow-lg hover:shadow-xl transition-shadow" bordered={false}>
                 <Statistic
                   title={<span className="text-indigo-600 font-semibold">Tổng chi phí</span>}
@@ -459,7 +467,7 @@ const AdminDashboardPage = () => {
                   prefix={<span>💸</span>}
                 />
               </Card>
-            </Col>
+            </Col> */}
           </Row>
 
           <Divider className="my-8" />
@@ -706,14 +714,40 @@ const AdminDashboardPage = () => {
           {/* TOP BÁN NHIỀU NHẤT - HÀNG RIÊNG */}
           <Card
             title={
-              <div className="flex items-center">
-                <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center mr-3">
-                  <span className="text-blue-600 text-xl">🔥</span>
+              <div className="flex items-center justify-between w-full">
+                <div className="flex items-center">
+                  <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center mr-3">
+                    <span className="text-blue-600 text-xl">🔥</span>
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-800">Top sản phẩm bán chạy</h2>
+                    <p className="text-gray-500 text-sm">
+                      {topWorstMonth 
+                        ? `Tháng ${topWorstMonth}/${topWorstYear}` 
+                        : `Năm ${topWorstYear}`
+                      }
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold text-gray-800">Top sản phẩm bán chạy</h2>
-                  <p className="text-gray-500 text-sm">5 sản phẩm có doanh số cao nhất</p>
-                </div>
+                <Space>
+                  <Select 
+                    value={topWorstMonth} 
+                    onChange={setTopWorstMonth} 
+                    style={{ width: 100 }}
+                    allowClear
+                    placeholder="Chọn tháng"
+                  >
+                    {Array.from({ length: 12 }, (_, i) => (
+                      <Option key={i + 1} value={i + 1}>Th {i + 1}</Option>
+                    ))}
+                  </Select>
+                  <Select value={topWorstYear} onChange={setTopWorstYear} style={{ width: 100 }}>
+                    {Array.from({ length: 6 }, (_, i) => {
+                      const year = dayjs().year() - i;
+                      return <Option key={year} value={year}>{year}</Option>;
+                    })}
+                  </Select>
+                </Space>
               </div>
             }
             className="shadow-lg hover:shadow-xl transition-shadow mb-8"
@@ -767,14 +801,40 @@ const AdminDashboardPage = () => {
           {/* TOP BÁN ÍT NHẤT - HÀNG RIÊNG */}
           <Card
             title={
-              <div className="flex items-center">
-                <div className="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center mr-3">
-                  <span className="text-red-600 text-xl">📉</span>
+              <div className="flex items-center justify-between w-full">
+                <div className="flex items-center">
+                  <div className="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center mr-3">
+                    <span className="text-red-600 text-xl">📉</span>
+                  </div>
+                  <div>
+                    <h2 className="text-xl font-bold text-gray-800">Sản phẩm bán ít nhất</h2>
+                    <p className="text-gray-500 text-sm">
+                      {topWorstMonth 
+                        ? `Tháng ${topWorstMonth}/${topWorstYear}` 
+                        : `Năm ${topWorstYear}`
+                      }
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-xl font-bold text-gray-800">Sản phẩm bán ít nhất</h2>
-                  <p className="text-gray-500 text-sm">5 sản phẩm có doanh số thấp nhất</p>
-                </div>
+                <Space>
+                  <Select 
+                    value={topWorstMonth} 
+                    onChange={setTopWorstMonth} 
+                    style={{ width: 100 }}
+                    allowClear
+                    placeholder="Chọn tháng"
+                  >
+                    {Array.from({ length: 12 }, (_, i) => (
+                      <Option key={i + 1} value={i + 1}>Th {i + 1}</Option>
+                    ))}
+                  </Select>
+                  <Select value={topWorstYear} onChange={setTopWorstYear} style={{ width: 100 }}>
+                    {Array.from({ length: 6 }, (_, i) => {
+                      const year = dayjs().year() - i;
+                      return <Option key={year} value={year}>{year}</Option>;
+                    })}
+                  </Select>
+                </Space>
               </div>
             }
             className="shadow-lg hover:shadow-xl transition-shadow mb-8"
